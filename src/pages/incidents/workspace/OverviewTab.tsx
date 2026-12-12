@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { ClipboardList, Save } from 'lucide-react';
 import { useIncident } from './IncidentContext';
+import { useJasProgress } from './useJasProgress';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
 import { Badge, Button, Card, EmptyState, Field, Modal, Select, StatCard } from '../../../components/ui';
 import { titleCase } from '../../../lib/utils';
-import type { HimtAssignment, Objective, ResourceRequest, CostRecord, JasTemplate, JasProgress } from '../../../types/domain';
+import type { HimtAssignment, Objective, ResourceRequest, CostRecord, JasTemplate } from '../../../types/domain';
 
 export function OverviewTab() {
   const { incident } = useIncident();
@@ -20,7 +21,7 @@ export function OverviewTab() {
   const { rows: costs } = useRecords<CostRecord>('cost_records', { match });
 
   const { rows: templates } = useRecords<JasTemplate>('jas_templates', { orderBy: 'position_code' });
-  const { rows: progressRows, reload: reloadProgress } = useRecords<JasProgress>('jas_progress', { match });
+  const { getChecked, toggle: toggleProgress } = useJasProgress('jas');
 
   const defaultPosition = (profile?.preferences as Record<string, unknown>)?.default_ics_position as string | undefined;
   const [selectedPosition, setSelectedPosition] = useState(defaultPosition ?? '');
@@ -36,19 +37,13 @@ export function OverviewTab() {
   const costToDate = costs.reduce((sum, c) => sum + c.amount, 0);
 
   const template = templates.find((t) => t.position_code === activePosition);
-  const progressRow = progressRows.find((p) => p.position_code === `jas:${activePosition}`);
-  const checked = (progressRow?.checked_items as Record<string, boolean>) ?? {};
+  const checked = getChecked(activePosition);
   const items = (template?.items ?? []) as Array<{ phase: string; text: string }>;
   const phases = useMemo(() => [...new Set(items.map((i) => i.phase))], [items]);
   const doneCount = items.filter((_, i) => checked[String(i)]).length;
 
-  const toggleItem = async (itemKey: string) => {
-    const newChecked = { ...checked, [itemKey]: !checked[itemKey] };
-    await saveRecord('jas_progress', {
-      ...(progressRow ?? { incident_id: incident.id, position_code: `jas:${activePosition}` }),
-      checked_items: newChecked
-    } as Record<string, unknown>);
-    await reloadProgress();
+  const toggleItem = (itemKey: string) => {
+    void toggleProgress(activePosition, itemKey);
   };
 
   const saveDefaultPosition = async (positionCode: string) => {
@@ -133,7 +128,7 @@ export function OverviewTab() {
                         <input
                           type="checkbox"
                           checked={Boolean(checked[String(index)])}
-                          onChange={() => void toggleItem(String(index))}
+                          onChange={() => toggleItem(String(index))}
                           className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-500 bg-slate-800 text-brand-600"
                         />
                         <span className={`text-sm ${checked[String(index)] ? 'text-slate-500 line-through' : 'text-slate-200'}`}>

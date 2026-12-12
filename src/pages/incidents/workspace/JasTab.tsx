@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useIncident } from './IncidentContext';
 import { useRecords } from '../../../hooks/useRecords';
-import { saveRecord } from '../../../lib/repo';
+import { useJasProgress } from './useJasProgress';
 import { Card, EmptyState, Field, Select, Tabs } from '../../../components/ui';
 import { titleCase } from '../../../lib/utils';
-import type { HimtAssignment, IrgTemplate, JasProgress, JasTemplate } from '../../../types/domain';
+import type { HimtAssignment, IrgTemplate, JasTemplate } from '../../../types/domain';
 
 // Interactive Job Action Sheets and Incident Response Guides (spec §11):
 // per-position checklists whose progress persists per incident.
@@ -26,31 +26,6 @@ export function JasTab() {
   );
 }
 
-function useProgress(kind: string) {
-  const { incident } = useIncident();
-  const { rows: progress, reload } = useRecords<JasProgress>('jas_progress', {
-    match: { incident_id: incident.id }
-  });
-
-  const getChecked = (code: string): Record<string, boolean> => {
-    const row = progress.find((p) => p.position_code === `${kind}:${code}`);
-    return (row?.checked_items as Record<string, boolean>) ?? {};
-  };
-
-  const toggle = async (code: string, itemKey: string) => {
-    const row = progress.find((p) => p.position_code === `${kind}:${code}`);
-    const checked = { ...((row?.checked_items as Record<string, boolean>) ?? {}) };
-    checked[itemKey] = !checked[itemKey];
-    await saveRecord('jas_progress', {
-      ...(row ?? { incident_id: incident.id, position_code: `${kind}:${code}` }),
-      checked_items: checked
-    } as Record<string, unknown>);
-    await reload();
-  };
-
-  return { getChecked, toggle };
-}
-
 function ChecklistItem({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-slate-800">
@@ -69,7 +44,7 @@ function JasPanel() {
   const { incident } = useIncident();
   const { rows: templates } = useRecords<JasTemplate>('jas_templates', { orderBy: 'position_code' });
   const { rows: assignments } = useRecords<HimtAssignment>('himt_assignments', { match: { incident_id: incident.id } });
-  const { getChecked, toggle } = useProgress('jas');
+  const { getChecked, toggle } = useJasProgress('jas');
   const [positionCode, setPositionCode] = useState('');
 
   const template = templates.find((t) => t.position_code === positionCode);
@@ -129,7 +104,7 @@ function JasPanel() {
 
 function IrgPanel() {
   const { rows: irgs } = useRecords<IrgTemplate>('irg_templates', { orderBy: 'title' });
-  const { getChecked, toggle } = useProgress('irg');
+  const { getChecked, toggle } = useJasProgress('irg');
   const [irgCode, setIrgCode] = useState('');
 
   const irg = irgs.find((g) => g.code === irgCode);
