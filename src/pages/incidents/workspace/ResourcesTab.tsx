@@ -8,7 +8,7 @@ import { logAudit } from '../../../lib/audit';
 import { downloadCsv, fmtDateTime, fmtMoney, isoToLocalDateTimeInput, localDateTimeToISO, sumBy, titleCase, todayLocal } from '../../../lib/utils';
 import { exportTablePdf } from '../../../lib/pdf';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, StatCard, Tabs, Textarea, statusTone } from '../../../components/ui';
-import type { CostRecord, MutualAidRecord, ProcurementOrder, ResourceCheckout, ResourceRequest, Vendor } from '../../../types/domain';
+import type { CostRecord, HimtAssignment, MutualAidRecord, ProcurementOrder, ResourceCheckout, ResourceRequest, Vendor } from '../../../types/domain';
 
 // End-to-end resource lifecycle (spec §3.3): 213RR-style request →
 // Logistics/Finance review → procurement order → delivery → cost capture with
@@ -47,8 +47,17 @@ function RequestsPanel() {
     orderBy: 'created_at',
     ascending: false
   });
+  const { rows: assignments } = useRecords<HimtAssignment>('himt_assignments', {
+    match: { incident_id: incident.id }
+  });
   const [showNew, setShowNew] = useState(false);
   const [draft, setDraft] = useState<Partial<ResourceRequest>>({ priority: 'routine', requesting_section: 'Operations', quantity: 1, category: 'supplies' });
+  const [reviewError, setReviewError] = useState('');
+
+  const assignedFsc = useMemo(
+    () => assignments.find((a) => a.position_code === 'FSC' && !a.released_at) ?? null,
+    [assignments]
+  );
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -66,7 +75,28 @@ function RequestsPanel() {
     await reload();
   };
 
+  /** Returns a blocking reason if this request needs Finance sign-off that the
+   *  signed-in user cannot give. */
+  const financeBlocker = (request: ResourceRequest): string => {
+    if (!needsFinance(request)) return '';
+    if (!assignedFsc) {
+      return `This request is at or above ${fmtMoney(requestApprovalThreshold)} and needs Finance sign-off. Assign a Finance/Administration Section Chief in the HIMT tab first.`;
+    }
+    const fscName = assignedFsc.assignee_name.trim();
+    const userName = (profile?.full_name ?? '').trim();
+    if (fscName.localeCompare(userName, undefined, { sensitivity: 'accent' }) !== 0) {
+      return `Finance sign-off required — this request is at or above ${fmtMoney(requestApprovalThreshold)}. Only the assigned Finance/Administration Section Chief (${fscName}) can approve it. You are signed in as ${userName || 'an unknown user'}.`;
+    }
+    return '';
+  };
+
   const review = async (request: ResourceRequest, status: ResourceRequest['status']) => {
+    setReviewError('');
+    const blocker = financeBlocker(request);
+    if (blocker) {
+      setReviewError(blocker);
+      return;
+    }
     await saveRecord('resource_requests', {
       ...request,
       status,
@@ -89,9 +119,13 @@ function RequestsPanel() {
         <StatCard label="Est. Value (open)" value={fmtMoney(sumBy(open, (r) => r.estimated_cost))} />
       </div>
 
+      {reviewError && (
+        <p className="rounded-lg border border-amber-800 bg-amber-950/50 p-2 text-xs text-amber-300">{reviewError}</p>
+      )}
+
       <Card
         title="Resource Requests"
-        subtitle={`Requests at or above ${fmtMoney(requestApprovalThreshold)} require Finance sign-off (configurable in Admin → Roles & Permissions)`}
+        subtitle={`Requests at or above ${fmtMoney(requestApprovalThreshold)} require sign-off by the assigned Finance/Administration Section Chief (threshold configurable in Admin → Roles & Permissions)`}
         actions={<Button size="sm" onClick={() => setShowNew(true)}><Plus size={14} /> New Request</Button>}
       >
         {requests.length === 0 ? (
