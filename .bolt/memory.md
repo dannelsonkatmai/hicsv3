@@ -19,14 +19,14 @@
 
 - Errors and technical messages translated into plain, friendly language with clear next steps rather than raw browser/network errors.
 - Validation and approval-guard messages name the specific blocker or field (e.g., occupied vs. staffed beds, assigned IC or Finance chief name, count of forms still needing approval, the two conflicting dates).
-- UI copy must accurately describe behavior — no over-promising (e.g., IAP wording now says forms filled *before* creating the IAP attach automatically; later forms attach from a list below).
+- UI copy must accurately describe behavior — no over-promising (e.g., IAP wording says forms filled *before* creating the IAP attach automatically; later forms attach from a list below).
 - Auto-created artifacts get visible provenance labels: the auto-created AAR is marked "Automatically created" until first edit/save.
 
 ## Visual design & UX direction
 
-- Display labels: raw stored codes (unit types like `ed`, `icu`, `ob`, `ppe`, categories like `acute_care`) must never surface in tables/dropdowns — a shared labels helper in utils renders proper names ("ED", "ICU", "OB", "PPE", "Acute Care") with a title-case fallback for unknown values. Applies to board tables (incl. bed board), board selects, and the Facilities & Units page. Stored codes stay as-is; labels are display-only.
+- Display labels: raw stored codes (unit types like `ed`, `icu`, `ob`, `ppe`, categories like `acute_care`) must never surface in tables/dropdowns — a shared labels helper in utils renders proper names ("ED", "ICU", "OB", "PPE", "Acute Care") with a title-case fallback for unknown values. Stored codes stay as-is; labels are display-only.
 - Tables must fit their container and wrap long text instead of overflowing horizontally — row action buttons (Approve/Deny, edit/delete) must stay visible at normal widths.
-- Consistent 24-hour time formatting app-wide; shared "Saved" stamps (form editor, Form Defaults) must not mix 12-hour formats.
+- Consistent 24-hour time formatting app-wide; shared "Saved" stamps must not mix 12-hour formats.
 - Position lists (Overview picker, JAS tab, admin Job Action Sheets page) sort by HICS command-structure order — IC first, then Command staff, Operations, Planning, Logistics, Finance — via a shared sorting helper, not alphabetically by code. HIMT org chart is already correctly ordered.
 - Login screen surfaces recoverable network failures via an explanatory message plus a primary "Reload app and retry" button that clears cached service-worker assets and reloads.
 - Form date/time fields are prefilled with the device's local date and time, not server UTC.
@@ -36,6 +36,7 @@
 - Edit/delete affordances follow the BoardsTab row pattern: per-row edit and remove buttons; editing opens the shared form pre-filled and preserves the row's original recorded time (keep the row id so the modal updates instead of duplicating).
 - Form Defaults: invalid email/phone cells get red highlighting plus a per-cell message; Save disabled with a red banner counting invalid entries until fixed; blanks always allowed. Unsaved-changes leave triggers a "Leave without saving?" confirm.
 - Plan date validation: red message naming both dates, Save/Publish disabled until fixed (hard error, not warning).
+- Form prefill pattern: forms can auto-fill from tab data at start (HICS 203 ← command assignments; HICS 202 ← Objectives tab, each objective + priority as a row). Prefilled tables stay editable before saving; existing saved forms are unchanged; empty source data leaves the table empty. Prefill source is noted in the form UI.
 
 ## Decisions, constraints & rationale
 
@@ -52,5 +53,4 @@
 - PHI privacy check runs on save and edit for tracking/evacuation entries and casualty/reunification notes; flags name-shaped text (names, honorifics, age/sex shorthand, MRNs, DOBs), tuned to avoid false positives. Applies only to new saves — stored PHI must be cleaned manually.
 - Form Defaults rewritten to batch saves and deletes into single requests (was one request per row — slow and allowed deleted rows to reappear mid-leave). Unsaved-changes guard uses React Router's `useBlocker`; app root uses `createBrowserRouter`/`RouterProvider`.
 - Plan documents: next-review date earlier than effective date is blocked as hard validation in both editors. Two legacy rows still have the problem, left for the user to fix.
-- Exercise → AAR: AAR created on first scheduling, never a second on edits; first edit/save converts it to a normal draft. Cancelled exercises do not auto-delete their AAR; auto-removal offered as possible follow-up.
-- Procurement cost-type derivation resolved: code maps Equipment→Equipment, Medications→Medications, Facilities→Facility, Beds→Supplies, Vehicles→Equipment; standalone orders book as…
+- Exercise → AAR: AAR created on first scheduling, never a second on edits; first edit/save converts it to a normal draft. Cancelled exercises do not auto-delete their AAR; auto-removal offered a…
