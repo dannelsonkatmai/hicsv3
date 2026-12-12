@@ -171,6 +171,68 @@ export async function saveRecord<T extends Record<string, unknown>>(
   return row as T & { id: string };
 }
 
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+/** Batch create/update rows in one (or a few) requests, same offline
+ *  guarantees as saveRecord: local cache first, server now or on next sync. */
+export async function saveRecords(table: string, inputs: Record<string, unknown>[]): Promise<void> {
+  if (!inputs.length) return;
+  const now = new Date().toISOString();
+  const rows = await Promise.all(
+    inputs.map(async (input) => {
+      const cached = input.id ? await offlineDb.records.get([table, String(input.id)]) : null;
+      const row: Record<string, unknown> = {
+        ...(cached?.row ?? {}),
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+        updated_at: now
+      };
+      if (!cached && !row.created_at) row.created_at = now;
+      if (currentTenantId && !row.tenant_id) row.tenant_id = currentTenantId;
+      return { row, base_updated_at: cached?.updated_at ?? null };
+    })
+  );
+  await cacheRows(table, rows.map((r) => r.row));
+  if (canUseServer()) {
+    try {
+      for (const part of chunk(rows.map((r) => r.row), 100)) {
+        const { error } = await supabase.from(table).upsert(part);
+        if (error) throw error;
+      }
+      return;
+    } catch {
+      // queue below
+    }
+  }
+  for (const { row, base_updated_at } of rows) {
+    await enqueue({ id: String(row.id), table, op: 'upsert', payload: row, base_updated_at });
+  }
+}
+
+/** Batch delete rows in one (or a few) requests, same offline guarantees as deleteRecord. */
+export async function deleteRecords(table: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await Promise.all(ids.map((id) => offlineDb.records.delete([table, id])));
+  if (canUseServer()) {
+    try {
+      for (const part of chunk(ids, 100)) {
+        const { error } = await supabase.from(table).delete().in('id', part);
+        if (error) throw error;
+      }
+      return;
+    } catch {
+      // queue below
+    }
+  }
+  for (const id of ids) {
+    await enqueue({ id, table, op: 'delete', payload: null, base_updated_at: null });
+  }
+}
+
 /** Insert-only write for append-only tables (audit_log) that lack updated_at. */
 export async function insertRecord(table: string, input: Record<string, unknown>): Promise<void> {
   const row: Record<string, unknown> = { ...input, id: input.id ?? crypto.randomUUID() };

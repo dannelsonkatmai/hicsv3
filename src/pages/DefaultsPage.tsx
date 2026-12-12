@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useRecords } from '../hooks/useRecords';
-import { saveRecord, deleteRecord } from '../lib/repo';
+import { saveRecords, deleteRecords } from '../lib/repo';
 import { DEFAULTS_CATEGORIES, getDefaultsCategory } from '../data/formDefaultsCatalog';
 import { Button, Card, EmptyState, PageHeader, Spinner, Tabs } from '../components/ui';
 import { ImportDefaultsModal } from '../components/ImportDefaultsModal';
@@ -27,6 +28,21 @@ function isBlank(row: DraftRow): boolean {
   return Object.values(row.data).every((v) => v === '' || v === false || v === null || v === undefined);
 }
 
+function validateCell(key: string, value: unknown): string | null {
+  const s = String(value ?? '').trim();
+  if (!s) return null;
+  if (key === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) {
+    return 'Enter a valid email address or leave blank';
+  }
+  if (key === 'phone') {
+    const digits = (s.match(/\d/g) ?? []).length;
+    if (!/^\+?[0-9()\-.\s]+$/.test(s) || digits < 7 || digits > 15) {
+      return 'Enter a valid phone number or leave blank';
+    }
+  }
+  return null;
+}
+
 export function DefaultsPage() {
   const [categoryKey, setCategoryKey] = useState(DEFAULTS_CATEGORIES[0].key);
   const category = getDefaultsCategory(categoryKey) ?? DEFAULTS_CATEGORIES[0];
@@ -43,6 +59,17 @@ export function DefaultsPage() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+
+  const cellErrors = useMemo(() => {
+    const errors: Record<string, string> = {};
+    drafts.forEach((row, rowIndex) =>
+      category.columns.forEach((col) => {
+        const msg = validateCell(col.key, row.data[col.key]);
+        if (msg) errors[`${rowIndex}:${col.key}`] = msg;
+      })
+    );
+    return errors;
+  }, [drafts, category]);
 
   useEffect(() => {
     setDrafts(rows.filter((r) => r.is_active !== false).map((r) => ({ id: r.id, data: { ...r.data } })));
@@ -73,24 +100,41 @@ export function DefaultsPage() {
       const kept = drafts.filter((row) => !isBlank(row));
       // Rows the user emptied out count as deletions, same as removed rows.
       const clearedIds = drafts.filter((row) => isBlank(row) && row.id).map((row) => row.id as string);
-      for (const [index, row] of kept.entries()) {
-        await saveRecord('form_defaults', {
+      await saveRecords(
+        'form_defaults',
+        kept.map((row, index) => ({
           ...(row.id ? { id: row.id } : {}),
           category: categoryKey,
           data: row.data,
           sort_order: index,
           is_active: true
-        });
-      }
-      for (const id of [...removedIds, ...clearedIds]) {
-        await deleteRecord('form_defaults', id);
-      }
+        }))
+      );
+      await deleteRecords('form_defaults', [...removedIds, ...clearedIds]);
       await reload();
       setSavedAt(new Date().toLocaleTimeString());
     } finally {
       setSaving(false);
     }
   };
+
+  const blocker = useBlocker(dirty);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    const leave = window.confirm('You have unsaved changes on this page. Leave without saving?');
+    if (leave) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   const handleImport = (importedRows: Record<string, unknown>[]) => {
     setDrafts((prev) => [...prev, ...importedRows.map((data) => ({ data }))]);
@@ -114,7 +158,7 @@ export function DefaultsPage() {
             <Button variant="secondary" onClick={() => setImportOpen(true)}>
               <Upload size={16} /> Import CSV / XLSX
             </Button>
-            <Button onClick={() => void save()} disabled={saving || !dirty}>
+            <Button onClick={() => void save()} disabled={saving || !dirty || Object.keys(cellErrors).length > 0}>
               <Save size={16} /> {saving ? 'Saving…' : 'Save Changes'}
             </Button>
           </div>
@@ -128,6 +172,12 @@ export function DefaultsPage() {
       />
 
       <Card title={category.label} subtitle={category.description}>
+        {Object.keys(cellErrors).length > 0 && (
+          <div className="rounded-lg border border-red-800 bg-red-950/60 px-4 py-3 text-sm text-red-300">
+            Fix {Object.keys(cellErrors).length} invalid {Object.keys(cellErrors).length === 1 ? 'entry' : 'entries'}
+            {' '}(marked in red below) before saving.
+          </div>
+        )}
         {loading ? (
           <Spinner label="Loading defaults…" />
         ) : drafts.length === 0 ? (
@@ -158,15 +208,20 @@ export function DefaultsPage() {
               <tbody className="divide-y divide-slate-700/60">
                 {drafts.map((row, rowIndex) => (
                   <tr key={row.id ?? `new-${rowIndex}`}>
-                    {category.columns.map((col) => (
-                      <td key={col.key} className="px-1 py-1">
-                        <DefaultsCell
-                          col={col}
-                          value={row.data[col.key]}
-                          onChange={(v) => updateCell(rowIndex, col.key, v)}
-                        />
-                      </td>
-                    ))}
+                    {category.columns.map((col) => {
+                      const error = cellErrors[`${rowIndex}:${col.key}`];
+                      return (
+                        <td key={col.key} className="px-1 py-1 align-top">
+                          <DefaultsCell
+                            col={col}
+                            value={row.data[col.key]}
+                            invalid={Boolean(error)}
+                            onChange={(v) => updateCell(rowIndex, col.key, v)}
+                          />
+                          {error && <p className="mt-0.5 text-xs text-red-400">{error}</p>}
+                        </td>
+                      );
+                    })}
                     <td className="px-1 py-1 text-center">
                       <button
                         onClick={() => removeRow(rowIndex)}
@@ -211,13 +266,18 @@ export function DefaultsPage() {
   );
 }
 
-function DefaultsCell({ col, value, onChange }: {
+function DefaultsCell({ col, value, invalid, onChange }: {
   col: TemplateColumn;
   value: unknown;
+  invalid?: boolean;
   onChange: (value: unknown) => void;
 }) {
-  const base =
-    'w-full rounded border border-slate-700 bg-slate-800/80 px-2 py-1.5 text-sm text-slate-100 focus:border-brand-500 focus:outline-none';
+  const base = cn(
+    'w-full rounded border bg-slate-800/80 px-2 py-1.5 text-sm text-slate-100 focus:outline-none',
+    invalid
+      ? 'border-red-600 focus:border-red-500'
+      : 'border-slate-700 focus:border-brand-500'
+  );
   switch (col.type) {
     case 'checkbox':
       return (
