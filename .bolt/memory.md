@@ -52,10 +52,10 @@
 - Unsaved-changes guard on Form Defaults uses React Router's `useBlocker`; app root uses `createBrowserRouter`/`RouterProvider`.
 - Plan documents: next-review date earlier than effective date is blocked as a hard validation in both plan editors. Two legacy rows still have the problem, left for the user to fix.
 - Exercise → AAR (confirmed existing, no change needed): AAR created on first scheduling, never a second AAR on edits; first edit/save converts the auto-created AAR to a normal draft. Cancelled exercises do not auto-delete their AAR; flagged to user, auto-removal offered as possible follow-up.
-- Procurement cost-line categorization (fixed): cost type now derived from the linked request's category: Equipment→Equipment, Medications→Medications, Facilities→Facility, Beds→Supplies, Vehicles→Equipment. Standalone orders (no linked request) keep booking as Supplies to preserve prior behavior. Previously hardcoded as `cost_type: 'supplies'`; legacy cost lines have the wrong type and were flagged for manual fix in the Costs panel (delete/re-add) or inline cost-line editing.
+- Procurement cost-type derivation is fully resolved: code maps Equipment→Equipment, Medications→Medications, Facilities→Facility, Beds→Supplies, Vehicles→Equipment; standalone orders (no linked request) keep booking as Supplies. Verified no trigger or second code path overrides it. The two legacy cost lines (equipment water-tanker orders) mislabeled as "Supplies" have been corrected in the database — remaining mislabeled manual entries can be fixed via delete/re-add or inline cost-line editing.
 - Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded (including demo/temporary values).
 
 ## Open questions & assumptions
 
 - Assumption: timezone fixes complete but not yet manually confirmed in a browser (e.g., fresh HICS 202 in the evening). If wrong times persist, suspect stale offline app copy; clear via "Reload app and retry."
-- Not yet confirmed whether offline mode needs graceful handling for networked flow…
+- Not yet confirmed whether offline mode needs graceful handling…
