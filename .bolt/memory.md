@@ -11,11 +11,12 @@
 - Labor pool supports check-in/check-out of personnel per incident; duplicate check-ins allowed only with explicit warning + confirm.
 - Patient tracking module includes Patient Tracking and Evacuation count-entry panels plus Casualty Count and Family Reunification notes; contains PHI-sensitive free-text notes.
 - Form Defaults page manages template-column rows (e.g., 59-row contact lists) with per-tab editors, inline editing, and save/delete.
+- Plans area includes an EOP & Plan Library editor and a Plan Builder with a publish step; plan documents carry effective and next-review dates (e.g., QA Utility Annex, Water Disruption Annex rows).
 
 ## Brand personality & voice
 
 - Errors and technical messages are translated into plain, friendly language with clear next steps rather than raw browser/network errors.
-- Validation and approval-guard messages name the specific blocker or field (e.g., occupied vs. staffed beds, assigned IC or Finance chief name, count of forms still needing approval, the person already checked in, the patient identifier pattern that tripped the privacy check, count of invalid email/phone cells).
+- Validation and approval-guard messages name the specific blocker or field (e.g., occupied vs. staffed beds, assigned IC or Finance chief name, count of forms still needing approval, the person already checked in, the patient identifier pattern that tripped the privacy check, count of invalid email/phone cells, the two conflicting dates).
 
 ## Visual design & UX direction
 
@@ -27,6 +28,7 @@
 - Soft/confirmable warnings pattern: blocking-ish validations show a yellow inline warning naming the specifics; the submit button relabels so genuine repeats require explicit confirm; warning clears when the input changes. Reserve hard errors for invalid data.
 - Edit/delete affordances follow the BoardsTab row pattern: per-row edit and remove buttons; editing opens the shared form pre-filled and preserves the row's original recorded time (keep the row id so the modal updates instead of duplicating).
 - Form Defaults: invalid email/phone cells get red highlighting plus a per-cell message; Save disabled with a red banner counting invalid entries until fixed; blanks always allowed. Leaving the page (in-app nav or tab close/refresh) with unsaved changes triggers a "Leave without saving?" confirm.
+- Plan date validation: red message naming both dates, Save/Publish disabled until fixed (hard error, not warning).
 
 ## Decisions, constraints & rationale
 
@@ -43,9 +45,10 @@
 - Labor-pool duplicate check-in: client-side name match (case/whitespace-insensitive, excluding released entries); yellow warning + "Check In Anyway"; client-side only.
 - PHI privacy check runs on save and edit for tracking/evacuation entries and casualty/reunification notes; flags name-shaped text (names, honorifics, age/sex shorthand, MRNs, DOBs), tuned to avoid false positives. Applies only to new saves — stored PHI must be cleaned manually.
 - Patient-tracking DB tables already permit member updates/deletes; no schema change needed.
-- Form Defaults rewritten to batch saves and deletes into single requests (was one request per row — slow for 59 rows and allowed deleted rows to reappear if the user left mid-save).
-- Unsaved-changes guard on Form Defaults uses React Router's `useBlocker`; app root switched to `createBrowserRouter`/`RouterProvider` (required for `useBlocker`), with pages as router config elements (`RouterProvider` renders no children).
+- Form Defaults rewritten to batch saves and deletes into single requests (was one request per row — slow and allowed deleted rows to reappear if the user left mid-save).
+- Unsaved-changes guard on Form Defaults uses React Router's `useBlocker`; app root uses `createBrowserRouter`/`RouterProvider`, with pages as router config elements.
 - Phone/email validation is inline on Form Defaults, client-side; blank cells always valid.
+- Plan documents: next-review date earlier than effective date is now blocked as a hard validation in both the EOP & Plan Library editor and the Plan Builder publish step. Two legacy rows (Utility Failure Annex (QA), Water Disruption Annex (TEST)) still have the problem and are left untouched for the user to fix by editing their next-review dates.
 - Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded (including demo/temporary values).
 
 ## Open questions & assumptions
@@ -55,6 +58,5 @@
 - Name-based matching (IC, Finance/Admin chief approvals, labor-pool duplicate detection) is fragile; consider matching by user ID or personnel-directory link.
 - Unresolved: whether to reset the legacy over-threshold approved resource request ($14,500) to "submitted".
 - Unverified: approval guards and edit-lock under offline mode or concurrent approvals; stale-tab UX for lock refusals could be friendlier.
-- Open: whether status-board validation, labor-pool duplicate check, and the PHI/privacy check should be enforced server-side so stale/offline replays or direct writes can't bypass client-side checks.
-- Unverified: patient-tracking edit/delete buttons and PHI name-pattern check not yet click-tested; existing stored PHI (e.g., "Pt Mary Johnson" note) still needs manual cleanup.
-- Unverified: Form Defaults rewrite touches app routing (`createBrowserRouter` switch) — needs a preview click-through (page loads, leave-confirm triggers with unsaved edits). Batched save/delete also not yet user-tested.
+- Open: whether status-board validation, labor-pool duplicate check, PHI/privacy check, and plan-date validation should be enforced server-side so stale/offline replays or direct writes can't bypass client-side checks.
+- Unverified: patient-tracking edit/delete buttons and PHI name-pattern check not yet click-tested; existing stored …
