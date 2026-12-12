@@ -10,7 +10,7 @@
 - Status boards (incl. bed board) feed SitRep metrics; SitReps snapshot metrics at creation time.
 - Labor pool supports check-in/check-out per incident; duplicate check-ins allowed only with explicit warning + confirm.
 - Patient tracking includes Patient Tracking and Evacuation count panels plus Casualty Count and Family Reunification notes; contains PHI-sensitive free-text notes.
-- Form Defaults page manages template-column rows (e.g., 59-row contact lists) with per-tab editors, inline editing, save/delete.
+- Form Defaults page manages template-column rows (e.g., 59-row contact lists) with per-tab editors, inline editing, save/delete; contacts live in `form_defaults` under the `personnel` category (name/position/agency/phone/email columns).
 - Plans area: EOP & Plan Library editor and Plan Builder with a publish step; plan documents carry effective and next-review dates.
 - Exercises area: scheduling an exercise auto-creates a draft AAR immediately (objectives copied as blank findings); AARs progress draft → review → final. Cancelling an exercise leaves its auto-created draft AAR — manual deletion required.
 - Procurement orders can be created from approved resource requests; each order auto-creates a cost line in the Costs panel.
@@ -56,9 +56,5 @@
 - Plan documents: next-review earlier than effective is hard-blocked in both editors; two legacy rows still have the problem, left for the user.
 - Exercise → AAR: AAR created on first scheduling, never a second on edits; first edit/save converts it to a normal draft.
 - IRG auto-open driven by incident `scenario` field; checklist progress still saved per incident; unmatched scenario values handled gracefully with manual picker prompt.
-
-## Open questions & assumptions
-
-- Auto-opened IRG assumes guide titles match scenario names; unmapped scenarios require manual selection — mapping may need data cleanup.
-- Unresolved UX check: IRG auto-open hasn't been click-tested in a browser; verify with an incident that has a scenario set.
-- Stale-tab approval refusal gap and legacy bad data rows remain open follow-ups.
+- HIMT position-assignment dialog offers Form Defaults contacts (59-list) as a picker alongside the personnel directory and manual entry; choosing a contact auto-fills name/phone (editable before assigning). Contacts link by name only when picked from defaults; the personnel picker remains the way to link to a stored directory record.
+- Shared …
