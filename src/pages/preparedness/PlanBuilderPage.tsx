@@ -562,6 +562,8 @@ function PublishModal({ open, onClose, draft, requirements, covered, onPublished
   const [attachEvidence, setAttachEvidence] = useState(true);
   const [publishing, setPublishing] = useState(false);
 
+  const reviewBeforeEffective = !!effective && !!nextReview && nextReview < effective;
+
   const addressedReqs = requirements.filter(
     (r) => (r.framework === 'cms' && covered.cms.has(r.element_code)) || (r.framework === 'tjc' && covered.tjc.has(r.element_code))
   );
@@ -624,6 +626,11 @@ function PublishModal({ open, onClose, draft, requirements, covered, onPublished
           </Field>
           <Field label="Next Review Date">
             <Input type="date" value={nextReview} onChange={(e) => setNextReview(e.target.value)} />
+            {reviewBeforeEffective && (
+              <p className="mt-1.5 text-sm text-red-400">
+                Next Review Date ({nextReview}) is earlier than the Effective Date ({effective}). Move it on or after the Effective Date.
+              </p>
+            )}
           </Field>
         </div>
         <p className="text-xs text-slate-500">
@@ -642,7 +649,7 @@ function PublishModal({ open, onClose, draft, requirements, covered, onPublished
         </label>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={publishing}>{publishing ? 'Publishing…' : 'Publish Plan'}</Button>
+          <Button type="submit" disabled={publishing || reviewBeforeEffective}>{publishing ? 'Publishing…' : 'Publish Plan'}</Button>
         </div>
       </form>
     </Modal>

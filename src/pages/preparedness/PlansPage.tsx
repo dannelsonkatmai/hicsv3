@@ -16,6 +16,8 @@ export function PlansPage() {
 
   const today = todayLocal();
   const overdue = docs.filter((d) => d.next_review_date && d.next_review_date < today && d.status !== 'archived');
+  const reviewBeforeEffective =
+    !!editing?.effective_date && !!editing?.next_review_date && editing.next_review_date < editing.effective_date;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -114,6 +116,11 @@ export function PlansPage() {
           </Field>
           <Field label="Next Review Date">
             <Input type="date" value={editing?.next_review_date ?? ''} onChange={(e) => setEditing((d) => ({ ...d, next_review_date: e.target.value }))} />
+            {reviewBeforeEffective && (
+              <p className="mt-1.5 text-sm text-red-400">
+                Next Review Date ({editing?.next_review_date}) is earlier than the Effective Date ({editing?.effective_date}). Move it on or after the Effective Date.
+              </p>
+            )}
           </Field>
           <Field label="Summary / Content Notes" span={2}>
             <Textarea value={editing?.content ?? ''} onChange={(e) => setEditing((d) => ({ ...d, content: e.target.value }))} />
@@ -125,7 +132,7 @@ export function PlansPage() {
           </Field>
           <div className="flex justify-end gap-2 md:col-span-2">
             <Button variant="ghost" type="button" onClick={() => setEditing(null)}>Cancel</Button>
-            <Button type="submit">Save</Button>
+            <Button type="submit" disabled={reviewBeforeEffective}>Save</Button>
           </div>
         </form>
       </Modal>
