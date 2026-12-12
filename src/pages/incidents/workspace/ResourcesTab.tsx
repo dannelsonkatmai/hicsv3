@@ -15,6 +15,16 @@ import type { CostRecord, HimtAssignment, MutualAidRecord, ProcurementOrder, Res
 // FEMA PA tagging → demobilization.
 
 const SECTIONS = ['Command', 'Operations', 'Planning', 'Logistics', 'Finance/Admin'];
+// Resource-request categories share names with cost types where they overlap;
+// anything without a direct cost-type equivalent is booked as "Other".
+const REQUEST_CATEGORY_TO_COST_TYPE: Record<string, CostRecord['cost_type']> = {
+  equipment: 'equipment',
+  supplies: 'supplies',
+  medications: 'medications',
+  facilities: 'facility',
+  beds: 'supplies',
+  vehicles: 'equipment'
+};
 const CATEGORIES = ['equipment', 'supplies', 'medications', 'beds', 'vehicles', 'facilities', 'personnel', 'other'];
 
 export function ResourcesTab() {
@@ -233,6 +243,10 @@ function OrdersPanel() {
     e.preventDefault();
     const vendor = vendors.find((v) => v.id === draft.vendor_id);
     const total = (draft.quantity ?? 1) * (draft.unit_cost ?? 0);
+    const linkedRequest = draft.resource_request_id
+      ? requests.find((r) => r.id === draft.resource_request_id)
+      : undefined;
+    const costType = linkedRequest ? (REQUEST_CATEGORY_TO_COST_TYPE[linkedRequest.category] ?? 'other') : 'supplies';
     const order = await saveRecord('procurement_orders', {
       ...draft,
       incident_id: incident.id,
@@ -241,13 +255,10 @@ function OrdersPanel() {
       ordered_at: new Date().toISOString()
     } as Record<string, unknown>);
     // Ordered request moves along the lifecycle; a cost record captures spend.
-    if (draft.resource_request_id) {
-      const request = requests.find((r) => r.id === draft.resource_request_id);
-      if (request) await saveRecord('resource_requests', { ...request, status: 'ordered' } as unknown as Record<string, unknown>);
-    }
+    if (linkedRequest) await saveRecord('resource_requests', { ...linkedRequest, status: 'ordered' } as unknown as Record<string, unknown>);
     await saveRecord('cost_records', {
       incident_id: incident.id,
-      cost_type: 'supplies',
+      cost_type: costType,
       description: `PO ${draft.po_number || ''} — ${draft.description}`,
       amount: total,
       procurement_order_id: order.id,
