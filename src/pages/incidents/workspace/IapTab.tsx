@@ -12,12 +12,14 @@ import { IAP_FORM_CODES } from '../../../data/hicsForms';
 import { Badge, Button, Card, EmptyState, statusTone } from '../../../components/ui';
 import { fmtDateTime, titleCase } from '../../../lib/utils';
 import { useResolvedTemplates } from './FormsTab';
-import type { FormInstance, Iap, IapForm } from '../../../types/domain';
+import type { FormInstance, HimtAssignment, Iap, IapForm } from '../../../types/domain';
 
 // IAP lifecycle: draft → in_review → approved (IC) → published → archived.
 // Two ways through it: the step-by-step flow, or Approve & Assemble — one
-// click that approves every attached form, IC-approves the IAP, and produces
-// the ordered PDF packet (the Essential IAP assembly workflow).
+// click that IC-approves the IAP and produces the ordered PDF packet (the
+// Essential IAP assembly workflow). Either way, IC approval is blocked while
+// any attached form is not yet approved, and only the assigned Incident
+// Commander (HIMT tab, position IC) may approve.
 
 export function IapTab() {
   const { incident, currentPeriod } = useIncident();
@@ -36,6 +38,32 @@ export function IapTab() {
     orderBy: 'template_code',
     ascending: true
   });
+  const { rows: assignments } = useRecords<HimtAssignment>('himt_assignments', {
+    match: { incident_id: incident.id }
+  });
+
+  const assignedIc = useMemo(
+    () => assignments.find((a) => a.position_code === 'IC' && !a.released_at) ?? null,
+    [assignments]
+  );
+
+  /** Returns a blocking reason if the signed-in user may not IC-approve. */
+  const icApprovalBlocker = (): string => {
+    if (!assignedIc) {
+      return 'No Incident Commander is assigned for this incident. Assign one in the HIMT tab before IC-approving the IAP.';
+    }
+    const icName = assignedIc.assignee_name.trim();
+    const userName = (profile?.full_name ?? '').trim();
+    if (icName.localeCompare(userName, undefined, { sensitivity: 'accent' }) !== 0) {
+      return `Only the assigned Incident Commander (${icName}) can IC-approve the IAP. You are signed in as ${userName || 'an unknown user'}.`;
+    }
+    return '';
+  };
+
+  const unapprovedForms = (links: IapForm[]): FormInstance[] =>
+    links
+      .map((link) => instanceFor(link))
+      .filter((inst): inst is FormInstance => !inst || (inst.status !== 'approved' && inst.status !== 'final'));
 
   const [busy, setBusy] = useState(false);
   const [statusError, setStatusError] = useState('');
@@ -134,13 +162,15 @@ export function IapTab() {
     if (!currentIap) return;
     setStatusError('');
     if (status === 'approved') {
-      const unapproved = attachedForms.filter((link) => {
-        const inst = instanceFor(link);
-        return inst && inst.status !== 'approved' && inst.status !== 'final';
-      });
+      const blocker = icApprovalBlocker();
+      if (blocker) {
+        setStatusError(blocker);
+        return;
+      }
+      const unapproved = unapprovedForms(attachedForms);
       if (unapproved.length) {
         setStatusError(
-          `Cannot IC-approve — ${unapproved.length} attached form${unapproved.length > 1 ? 's are' : ' is'} not approved. Use Approve & Assemble, or approve each form first.`
+          `Cannot IC-approve — ${unapproved.length} attached form${unapproved.length > 1 ? 's are' : ' is'} not approved. Approve each form first.`
         );
         return;
       }
@@ -185,28 +215,21 @@ export function IapTab() {
    */
   const approveAndAssemble = async () => {
     if (!currentIap || !attachedForms.length) return;
+    const blocker = icApprovalBlocker();
+    if (blocker) {
+      setStatusError(blocker);
+      return;
+    }
+    const unapproved = unapprovedForms(attachedForms);
+    if (unapproved.length) {
+      setStatusError(
+        `Cannot IC-approve — ${unapproved.length} attached form${unapproved.length > 1 ? 's are' : ' is'} not approved. Approve ${unapproved.length > 1 ? 'them' : 'it'} in the Forms tab first.`
+      );
+      return;
+    }
     setBusy(true);
     try {
       const now = new Date().toISOString();
-      const approved = new Map<string, FormInstance>();
-      for (const link of attachedForms) {
-        const instance = instanceFor(link);
-        if (!instance) continue;
-        if (instance.status !== 'approved' && instance.status !== 'final') {
-          const updated = {
-            ...instance,
-            status: 'approved',
-            approved_by: profile?.id ?? null,
-            approved_at: now
-          } as FormInstance;
-          await saveRecord('form_instances', updated as unknown as Record<string, unknown>);
-          logAudit('form.approved', 'form_instance', instance.id, {
-            template: instance.template_code,
-            via: 'iap_auto_assemble'
-          });
-          approved.set(instance.id, updated);
-        }
-      }
 
       let iap = currentIap;
       if (iap.status === 'draft' || iap.status === 'in_review') {
@@ -221,7 +244,7 @@ export function IapTab() {
         logAudit('iap.approved', 'iap', iap.id, { incident_id: incident.id, via: 'auto_assemble' });
       }
 
-      generatePacket(iap, approved);
+      generatePacket(iap);
       await Promise.all([reloadIaps(), reloadInstances()]);
     } finally {
       setBusy(false);
@@ -245,10 +268,7 @@ export function IapTab() {
     { status: 'archived', label: 'Archive' }
   ];
   const currentIndex = ['draft', 'in_review', 'approved', 'published', 'archived'].indexOf(currentIap.status);
-  const pendingApprovalCount = attachedForms.filter((link) => {
-    const instance = instanceFor(link);
-    return instance && instance.status !== 'approved' && instance.status !== 'final';
-  }).length;
+  const pendingApprovalCount = unapprovedForms(attachedForms).length;
 
   return (
     <div className="space-y-4">
@@ -264,7 +284,7 @@ export function IapTab() {
                 variant="success"
                 disabled={busy || attachedForms.length === 0}
                 onClick={() => void approveAndAssemble()}
-                title="Approve all attached forms, IC-approve the IAP, and generate the PDF packet"
+                title="IC-approve the IAP and generate the PDF packet"
               >
                 <Wand2 size={15} /> {busy ? 'Assembling…' : 'Approve & Assemble (PDF)'}
               </Button>
@@ -300,8 +320,8 @@ export function IapTab() {
         )}
         {pendingApprovalCount > 0 && (
           <p className="mt-3 text-xs text-amber-300/90">
-            {pendingApprovalCount} attached form{pendingApprovalCount > 1 ? 's' : ''} not yet approved — Approve &
-            Assemble will approve them for you.
+            {pendingApprovalCount} attached form{pendingApprovalCount > 1 ? 's' : ''} not yet approved — the IAP cannot
+            be IC-approved until they are approved in the Forms tab.
           </p>
         )}
         {currentIap.approved_by_name && (
