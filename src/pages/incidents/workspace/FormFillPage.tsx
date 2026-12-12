@@ -14,6 +14,7 @@ import { FormRenderer } from '../../../components/FormRenderer';
 import { LoadDefaultsModal } from '../../../components/LoadDefaultsModal';
 import { Badge, Button, Spinner, statusTone } from '../../../components/ui';
 import { titleCase } from '../../../lib/utils';
+import { format } from 'date-fns';
 import { useResolvedTemplates } from './FormsTab';
 import type { FormInstance } from '../../../types/domain';
 import type { TemplateField } from '../../../types/forms';
@@ -105,7 +106,7 @@ export function FormFillPage() {
       setInstance(updated as unknown as FormInstance);
       setData(stampedData);
       setDirty(false);
-      setSavedAt(new Date().toLocaleTimeString());
+      setSavedAt(format(new Date(), 'HH:mm:ss'));
     } finally {
       setSaving(false);
     }

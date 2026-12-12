@@ -255,7 +255,7 @@ export function IapTab() {
     return (
       <EmptyState
         title="No IAP for this operational period"
-        hint="Create the IAP shell — filled priority forms attach automatically. Then approve step by step, or use Approve & Assemble for one-click approval and PDF packet."
+        hint="Create the IAP shell — priority forms you've already filled attach automatically. Forms filled afterwards can be attached from the list below. Then approve step by step, or use Approve & Assemble for one-click approval and PDF packet."
         action={<Button onClick={() => void createIap()} disabled={busy}><FileStack size={16} /> Create IAP</Button>}
       />
     );

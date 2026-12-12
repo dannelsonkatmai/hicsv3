@@ -8,6 +8,7 @@ import { saveRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
 import { Badge, Button, Card, EmptyState, Field, Modal, Select, StatCard } from '../../../components/ui';
 import { titleCase } from '../../../lib/utils';
+import { sortByPositionOrder } from '../../../data/himtPositions';
 import type { HimtAssignment, Objective, ResourceRequest, CostRecord, JasTemplate } from '../../../types/domain';
 
 export function OverviewTab() {
@@ -152,7 +153,7 @@ export function OverviewTab() {
           <Field label="HICS Position">
             <Select value={modalPosition} onChange={(e) => setModalPosition(e.target.value)}>
               <option value="">— Select a position —</option>
-              {templates.map((t) => {
+              {sortByPositionOrder(templates, (t) => t.position_code).map((t) => {
                 const holder = assignments.find((a) => a.position_code === t.position_code && !a.released_at);
                 return (
                   <option key={t.id} value={t.position_code}>

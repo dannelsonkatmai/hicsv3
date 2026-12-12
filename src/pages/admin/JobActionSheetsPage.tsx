@@ -5,7 +5,7 @@ import { saveRecord, deleteRecord } from '../../lib/repo';
 import { logAudit } from '../../lib/audit';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea } from '../../components/ui';
 import { titleCase } from '../../lib/utils';
-import { STANDARD_HIMT_POSITIONS, SECTION_LABELS, SECTION_ORDER } from '../../data/himtPositions';
+import { STANDARD_HIMT_POSITIONS, SECTION_LABELS, SECTION_ORDER, sortByPositionOrder } from '../../data/himtPositions';
 import type { JasTemplate, HimtPosition } from '../../types/domain';
 import type { HicsSection } from '../../types/domain';
 
@@ -199,7 +199,7 @@ function TemplatesPanel() {
                 onChange={(e) => setEditing((d) => d ? ({ ...d, position_code: e.target.value }) : d)}
               >
                 <option value="">— Select a position —</option>
-                {allPositions.map((p) => (
+                {sortByPositionOrder(allPositions, (p) => p.code).map((p) => (
                   <option key={p.id} value={p.code}>{p.title} ({p.code})</option>
                 ))}
               </Select>

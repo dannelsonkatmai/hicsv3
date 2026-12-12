@@ -3,7 +3,7 @@ import { Building2, Plus } from 'lucide-react';
 import { useRecords } from '../../hooks/useRecords';
 import { saveRecord, deleteRecord } from '../../lib/repo';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, PageHeader, Select } from '../../components/ui';
-import { titleCase } from '../../lib/utils';
+import { codeLabel } from '../../lib/utils';
 import type { Facility, Unit } from '../../types/domain';
 
 const UNIT_TYPES = ['ed', 'icu', 'med_surg', 'peds', 'ob', 'periop', 'behavioral', 'stepdown', 'other'];
@@ -68,7 +68,7 @@ export function FacilitiesPage() {
                     {facilityUnits.map((unit) => (
                       <tr key={unit.id} className="hover:bg-slate-800/70">
                         <td className="px-4 py-3 text-sm font-medium">{unit.name}</td>
-                        <td className="px-4 py-3 text-sm">{titleCase(unit.unit_type)}</td>
+                        <td className="px-4 py-3 text-sm">{codeLabel(unit.unit_type)}</td>
                         <td className="px-4 py-3 text-sm">{unit.licensed_beds}</td>
                         <td className="px-4 py-3 text-sm">{unit.surge_beds}</td>
                         <td className="px-4 py-3">
@@ -122,7 +122,7 @@ export function FacilitiesPage() {
           <div className="grid grid-cols-3 gap-4">
             <Field label="Type">
               <Select value={editingUnit?.unit_type ?? 'med_surg'} onChange={(e) => setEditingUnit((d) => ({ ...d, unit_type: e.target.value as Unit['unit_type'] }))}>
-                {UNIT_TYPES.map((t) => <option key={t} value={t}>{titleCase(t)}</option>)}
+                {UNIT_TYPES.map((t) => <option key={t} value={t}>{codeLabel(t)}</option>)}
               </Select>
             </Field>
             <Field label="Licensed Beds">

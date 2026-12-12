@@ -7,6 +7,7 @@ import { DEFAULTS_CATEGORIES, getDefaultsCategory } from '../data/formDefaultsCa
 import { Button, Card, EmptyState, PageHeader, Spinner, Tabs } from '../components/ui';
 import { ImportDefaultsModal } from '../components/ImportDefaultsModal';
 import { cn } from '../lib/utils';
+import { format } from 'date-fns';
 import type { TemplateColumn } from '../types/forms';
 import type { FormDefaultRow } from '../types/domain';
 
@@ -112,7 +113,7 @@ export function DefaultsPage() {
       );
       await deleteRecords('form_defaults', [...removedIds, ...clearedIds]);
       await reload();
-      setSavedAt(new Date().toLocaleTimeString());
+      setSavedAt(format(new Date(), 'HH:mm:ss'));
     } finally {
       setSaving(false);
     }

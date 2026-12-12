@@ -4,6 +4,7 @@ import { useRecords } from '../../../hooks/useRecords';
 import { useJasProgress } from './useJasProgress';
 import { Card, EmptyState, Field, Select, Tabs } from '../../../components/ui';
 import { titleCase } from '../../../lib/utils';
+import { sortByPositionOrder } from '../../../data/himtPositions';
 import type { HimtAssignment, IrgTemplate, JasTemplate } from '../../../types/domain';
 
 // Interactive Job Action Sheets and Incident Response Guides (spec §11):
@@ -60,7 +61,7 @@ function JasPanel() {
           <Field label="HICS Position">
             <Select value={positionCode} onChange={(e) => setPositionCode(e.target.value)}>
               <option value="">— Select a position —</option>
-              {templates.map((t) => {
+              {sortByPositionOrder(templates, (t) => t.position_code).map((t) => {
                 const holder = assignments.find((a) => a.position_code === t.position_code && !a.released_at);
                 return (
                   <option key={t.id} value={t.position_code}>

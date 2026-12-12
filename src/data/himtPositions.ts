@@ -58,3 +58,15 @@ export const SECTION_LABELS: Record<HicsSection, string> = {
 };
 
 export const SECTION_ORDER: HicsSection[] = ['command', 'operations', 'planning', 'logistics', 'finance'];
+
+/** Sort rows by position code in standard HICS command order (IC first), not alphabetically. */
+export function sortByPositionOrder<T>(rows: T[], getCode: (row: T) => string): T[] {
+  const order = new Map(STANDARD_HIMT_POSITIONS.map((p, i) => [p.code, i]));
+  return [...rows].sort((a, b) => {
+    const ac = getCode(a);
+    const bc = getCode(b);
+    const ai = order.get(ac) ?? 999;
+    const bi = order.get(bc) ?? 999;
+    return ai - bi || ac.localeCompare(bc);
+  });
+}

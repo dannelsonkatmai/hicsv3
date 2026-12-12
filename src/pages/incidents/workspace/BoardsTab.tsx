@@ -5,7 +5,7 @@ import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord, deleteRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, StatCard, Tabs, statusTone } from '../../../components/ui';
-import { sumBy, titleCase } from '../../../lib/utils';
+import { codeLabel, sumBy, titleCase } from '../../../lib/utils';
 
 // Live status boards (spec §3.5): beds, acuity, supplies, staffing, and the
 // HICS 251 facility-systems board. All values are AGGREGATE COUNTS ONLY.
@@ -255,6 +255,8 @@ function Board({ config }: { config: BoardConfig }) {
                   <td key={field.key} className="px-4 py-3 text-sm">
                     {field.key === config.statusKey ? (
                       <Badge tone={statusTone(String(row[field.key] ?? ''))}>{titleCase(String(row[field.key] ?? '—'))}</Badge>
+                    ) : field.type === 'select' ? (
+                      <span>{codeLabel(String(row[field.key] ?? '')) || '—'}</span>
                     ) : (
                       <span className={field.type === 'number' ? 'font-semibold' : ''}>{String(row[field.key] ?? '—')}</span>
                     )}
@@ -291,7 +293,7 @@ function Board({ config }: { config: BoardConfig }) {
                 >
                   <option value="">—</option>
                   {(field.options ?? []).map((opt) => (
-                    <option key={opt} value={opt}>{titleCase(opt)}</option>
+                    <option key={opt} value={opt}>{codeLabel(opt)}</option>
                   ))}
                 </Select>
               ) : (

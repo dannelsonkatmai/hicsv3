@@ -96,6 +96,28 @@ export function titleCase(value: string): string {
   return value.replace(/[_-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** Known codes with proper names (acronyms stay capitalized, e.g. "ICU"). */
+const CODE_LABELS: Record<string, string> = {
+  ed: 'ED',
+  icu: 'ICU',
+  med_surg: 'Med-Surg',
+  peds: 'Peds',
+  ob: 'OB',
+  periop: 'Periop',
+  behavioral: 'Behavioral',
+  stepdown: 'Stepdown',
+  other: 'Other',
+  acute_care: 'Acute Care',
+  ppe: 'PPE'
+};
+
+/** Friendly display name for a raw select value, falling back to title case. */
+export function codeLabel(value: string | null | undefined): string {
+  const s = (value ?? '').trim();
+  if (!s) return '—';
+  return CODE_LABELS[s.toLowerCase()] ?? titleCase(s);
+}
+
 /** Sum a numeric field across rows, tolerating strings/nulls. */
 export function sumBy<T>(rows: T[], pick: (row: T) => number | string | null | undefined): number {
   return rows.reduce((acc, row) => acc + (Number(pick(row)) || 0), 0);

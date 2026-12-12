@@ -194,11 +194,11 @@ export function Modal({ open, onClose, title, children, wide }: {
 export function DataTable({ head, children }: { head: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-700">
-      <table className="w-full min-w-max text-left text-sm">
+      <table className="w-full table-fixed break-words text-left text-sm">
         <thead className="bg-slate-800 text-xs uppercase tracking-wide text-slate-400">
           <tr>
             {head.map((h) => (
-              <th key={h} className="px-4 py-3 font-medium">{h}</th>
+              <th key={h} className="px-3 py-3 font-medium break-words">{h}</th>
             ))}
           </tr>
         </thead>
