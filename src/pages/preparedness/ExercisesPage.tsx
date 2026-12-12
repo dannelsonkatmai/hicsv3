@@ -52,7 +52,14 @@ export function ExercisesPage() {
   );
   const secondDone = completedThisYear.filter((e) => e.counts_toward_cms).length >= 2;
 
-  const activeExercises = exercises.filter((e) => e.status !== 'completed');
+  const nowIso = new Date().toISOString();
+  const isOverdue = (e: Exercise) =>
+    e.status !== 'completed' && e.status !== 'cancelled' && !!e.scheduled_at && e.scheduled_at < nowIso;
+
+  const activeExercises = exercises
+    .filter((e) => e.status !== 'completed')
+    .sort((a, b) => (a.scheduled_at ?? '').localeCompare(b.scheduled_at ?? ''));
+  const overdueActive = activeExercises.filter(isOverdue);
   const completedExercises = exercises.filter((e) => e.status === 'completed');
 
   const renderRow = (exercise: Exercise) => (
@@ -65,8 +72,17 @@ export function ExercisesPage() {
         {titleCase(exercise.exercise_type)}
         {exercise.is_community_based && <span className="block text-xs text-brand-400">Community-based</span>}
       </td>
-      <td className="px-4 py-3 text-sm text-slate-400">{fmtDate(exercise.completed_at ?? exercise.scheduled_at)}</td>
-      <td className="px-4 py-3"><Badge tone={statusTone(exercise.status)}>{titleCase(exercise.status)}</Badge></td>
+      <td className="px-4 py-3 text-sm">
+        <span className={isOverdue(exercise) ? 'font-semibold text-red-400' : 'text-slate-400'}>
+          {fmtDate(exercise.completed_at ?? exercise.scheduled_at)}
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Badge tone={statusTone(exercise.status)}>{titleCase(exercise.status)}</Badge>
+          {isOverdue(exercise) && <Badge tone="red">Overdue</Badge>}
+        </div>
+      </td>
       <td className="px-4 py-3">
         {exercise.cms_exemption_claimed ? (
           <Badge tone="purple">Real-event exemption</Badge>
@@ -124,6 +140,12 @@ export function ExercisesPage() {
         <StatCard label="Planned" value={exercises.filter((e) => e.status === 'planned').length} tone="blue" />
         <StatCard label={`Completed · ${year}`} value={completedThisYear.length} />
       </div>
+
+      {overdueActive.length > 0 && (
+        <p className="mb-4 rounded-lg border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">
+          {overdueActive.length} scheduled exercise{overdueActive.length > 1 ? 's are' : ' is'} past its date and still not completed. Update its status when it is done.
+        </p>
+      )}
 
       {exercises.length === 0 ? (
         <EmptyState title="Nothing scheduled" hint="Plan exercises and drills; completed records become compliance evidence and can trigger AARs." />
