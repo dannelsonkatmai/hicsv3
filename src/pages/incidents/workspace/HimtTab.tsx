@@ -7,7 +7,7 @@ import { logAudit } from '../../../lib/audit';
 import { STANDARD_HIMT_POSITIONS, SECTION_LABELS, SECTION_ORDER } from '../../../data/himtPositions';
 import { Button, Card, Field, Input, Modal, Select } from '../../../components/ui';
 import { cn } from '../../../lib/utils';
-import type { HimtAssignment, HimtPosition, Personnel } from '../../../types/domain';
+import type { HimtAssignment, HimtPosition, Personnel, FormDefaultRow } from '../../../types/domain';
 import type { HicsSection } from '../../../types/domain';
 
 // Org chart builder: assign people to HICS positions per incident. Standard
@@ -21,6 +21,11 @@ export function HimtTab() {
     match: { incident_id: incident.id }
   });
   const { rows: personnel } = useRecords<Personnel>('personnel', { orderBy: 'full_name' });
+  const { rows: defaultContacts } = useRecords<FormDefaultRow>('form_defaults', {
+    match: { category: 'personnel' },
+    orderBy: 'sort_order'
+  });
+  const activeContacts = defaultContacts.filter((r) => r.is_active !== false);
 
   const positions = useMemo(() => {
     if (catalogRows.length) return catalogRows;
@@ -38,6 +43,7 @@ export function HimtTab() {
   const [assigning, setAssigning] = useState<HimtPosition | null>(null);
   const [assigneeName, setAssigneeName] = useState('');
   const [personnelId, setPersonnelId] = useState('');
+  const [defaultContactId, setDefaultContactId] = useState('');
   const [contact, setContact] = useState('');
 
   const activeFor = (code: string) => assignments.find((a) => a.position_code === code && !a.released_at);
@@ -46,7 +52,21 @@ export function HimtTab() {
     setAssigning(position);
     setAssigneeName('');
     setPersonnelId('');
+    setDefaultContactId('');
     setContact('');
+  };
+
+  const pickDefaultContact = (id: string) => {
+    setDefaultContactId(id);
+    const row = defaultContacts.find((r) => r.id === id);
+    if (!row) return;
+    const name = String(row.data.name ?? '');
+    const phone = String(row.data.phone ?? '');
+    const agency = String(row.data.agency ?? '');
+    const position = String(row.data.position ?? '');
+    setPersonnelId('');
+    setAssigneeName(name);
+    setContact([phone, [position, agency].filter(Boolean).join(', ')].filter(Boolean).join(' — '));
   };
 
   const assign = async () => {
@@ -136,6 +156,23 @@ export function HimtTab() {
 
       <Modal open={Boolean(assigning)} onClose={() => setAssigning(null)} title={`Assign — ${assigning?.title ?? ''}`}>
         <div className="space-y-4">
+          {activeContacts.length > 0 && (
+            <Field label={`From Form Defaults Contacts (${activeContacts.length})`}>
+              <Select value={defaultContactId} onChange={(e) => pickDefaultContact(e.target.value)}>
+                <option value="">— Choose from defaults or pick below —</option>
+                {activeContacts.map((r) => {
+                  const name = String(r.data.name ?? '');
+                  const position = String(r.data.position ?? '');
+                  const agency = String(r.data.agency ?? '');
+                  return (
+                    <option key={r.id} value={r.id}>
+                      {name}{position ? ` — ${position}` : ''}{agency ? ` (${agency})` : ''}
+                    </option>
+                  );
+                })}
+              </Select>
+            </Field>
+          )}
           <Field label="From Personnel Directory">
             <Select value={personnelId} onChange={(e) => setPersonnelId(e.target.value)}>
               <option value="">— Enter name manually —</option>
