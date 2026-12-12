@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { TriangleAlert as AlertTriangle } from 'lucide-react';
+import { TriangleAlert as AlertTriangle, WifiOff } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { Button, Input, Field } from '../../components/ui';
 
@@ -15,12 +15,27 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [networkIssue, setNetworkIssue] = useState(false);
+
+  const describeError = (err: unknown): { message: string; network: boolean } => {
+    const msg = err instanceof Error ? err.message : String(err);
+    // fetch() throws a bare TypeError when the request never leaves the
+    // browser: blocked extension, stale service worker, or captive portal.
+    if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+      return {
+        message: 'Could not reach the sign-in service. Check your internet connection, then try again. If it keeps failing, another browser tab of this app may be holding an old offline copy — close the extra tabs and reload this page.',
+        network: true
+      };
+    }
+    return { message: msg || 'Authentication failed', network: false };
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError('');
     setNotice('');
+    setNetworkIssue(false);
     try {
       if (mode === 'signin') {
         const { error: err } = await supabase.auth.signInWithPassword({ email, password });
@@ -41,10 +56,19 @@ export function LoginPage() {
         setNotice('Password reset email sent — check your inbox.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      const { message, network } = describeError(err);
+      setError(message);
+      setNetworkIssue(network);
     } finally {
       setBusy(false);
     }
+  };
+
+  const reloadApp = () => {
+    void caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .finally(() => window.location.reload());
   };
 
   // Enterprise SSO launch providers: Microsoft Entra ID + Google via OAuth,
@@ -110,7 +134,24 @@ export function LoginPage() {
                 />
               </Field>
             )}
-            {error && <p className="text-sm text-red-400">{error}</p>}
+            {error && (
+              <div
+                role="alert"
+                className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${
+                  networkIssue
+                    ? 'border-amber-700 bg-amber-950/50 text-amber-200'
+                    : 'border-transparent bg-transparent p-0 text-red-400'
+                }`}
+              >
+                {networkIssue && <WifiOff size={16} className="mt-0.5 shrink-0" />}
+                <span>{error}</span>
+              </div>
+            )}
+            {error && networkIssue && (
+              <Button variant="secondary" type="button" className="w-full" onClick={reloadApp}>
+                Reload app and retry
+              </Button>
+            )}
             {notice && <p className="text-sm text-emerald-400">{notice}</p>}
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? 'Working…' : mode === 'signin' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Send Reset Email'}
