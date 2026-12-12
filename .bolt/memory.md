@@ -5,19 +5,19 @@
 - Vite + React incident-management web app implementing ICS/HICS forms (HICS 202, 203, resource requests, cost analysis) backed by Supabase (auth + data).
 - Offline-capable PWA: app assets cached for offline use; interacts with network-dependent flows like login.
 - Audience includes U.S. users across time zones; local-vs-UTC time correctness matters, especially evening use.
-- Workspace has an Overview tab and a JAS/IRG tab; both display a shared Job Action Sheet (JAS) checklist per position (e.g., `jas:IC`), persisted as `jas_progress` rows.
+- Workspace has Overview and JAS/IRG tabs; both display a shared Job Action Sheet checklist per position (e.g., `jas:IC`), persisted as `jas_progress` rows.
 - IAP tab supports two approval paths: step-by-step "IC Approve" and one-click "Approve & Assemble". Attached forms can be Draft or Approved; the assigned Incident Commander is defined via HIMT-tab org-chart assignment (position code `IC`).
 - Status boards (incl. bed board) feed SitRep metrics; SitReps snapshot metrics at creation time.
-- Labor pool supports check-in/check-out of personnel per incident; duplicate check-ins allowed only with explicit warning + confirm.
-- Patient tracking module includes Patient Tracking and Evacuation count-entry panels plus Casualty Count and Family Reunification notes; contains PHI-sensitive free-text notes.
-- Form Defaults page manages template-column rows (e.g., 59-row contact lists) with per-tab editors, inline editing, and save/delete.
-- Plans area includes an EOP & Plan Library editor and a Plan Builder with a publish step; plan documents carry effective and next-review dates.
-- Exercises area: scheduling an exercise automatically creates a draft After-Action Report (AAR) immediately — titled after the exercise, objectives copied as blank findings; AARs progress draft → review → final.
+- Labor pool supports check-in/check-out per incident; duplicate check-ins allowed only with explicit warning + confirm.
+- Patient tracking includes Patient Tracking and Evacuation count panels plus Casualty Count and Family Reunification notes; contains PHI-sensitive free-text notes.
+- Form Defaults page manages template-column rows (e.g., 59-row contact lists) with per-tab editors, inline editing, save/delete.
+- Plans area: EOP & Plan Library editor and Plan Builder with a publish step; plan documents carry effective and next-review dates.
+- Exercises area: scheduling an exercise auto-creates a draft AAR immediately (titled after the exercise, objectives copied as blank findings); AARs progress draft → review → final. Cancelling an exercise leaves its auto-created draft AAR in place — manual deletion required (no auto-removal).
 - Procurement orders can be created from approved resource requests; each order auto-creates a cost line in the Costs panel.
 
 ## Brand personality & voice
 
-- Errors and technical messages are translated into plain, friendly language with clear next steps rather than raw browser/network errors.
+- Errors and technical messages translated into plain, friendly language with clear next steps rather than raw browser/network errors.
 - Validation and approval-guard messages name the specific blocker or field (e.g., occupied vs. staffed beds, assigned IC or Finance chief name, count of forms still needing approval, the person already checked in, count of invalid email/phone cells, the two conflicting dates).
 - Auto-created artifacts get visible provenance labels: the auto-created AAR is marked "Automatically created" until first edit/save.
 
@@ -51,12 +51,11 @@
 - Form Defaults rewritten to batch saves and deletes into single requests (was one request per row — slow and allowed deleted rows to reappear mid-leave).
 - Unsaved-changes guard on Form Defaults uses React Router's `useBlocker`; app root uses `createBrowserRouter`/`RouterProvider`.
 - Plan documents: next-review date earlier than effective date is blocked as a hard validation in both plan editors. Two legacy rows still have the problem, left for the user to fix.
-- Exercise → AAR behavior (confirmed existing, no change needed): AAR created on first scheduling, never a second AAR on edits; first edit/save of the auto-created AAR converts it to a normal draft.
-- Procurement cost-line categorization (fixed): order forms previously hardcoded auto-created cost lines as `cost_type: 'supplies'`. Now the cost type is derived from the linked request's category: Equipment→Equipment, Medications→Medications, Facilities→Facility, Beds→Supplies, Vehicles→Equipment. Standalone orders (no linked request) keep booking as Supplies to preserve prior behavior.
-- Known data issue: cost lines created before the fix have the wrong type; user was told to fix manually in the Costs panel (delete/re-add) or request inline cost-line editing.
+- Exercise → AAR (confirmed existing, no change needed): AAR created on first scheduling, never a second AAR on edits; first edit/save converts the auto-created AAR to a normal draft. Cancelled exercises do not auto-delete their AAR; flagged to user, auto-removal offered as possible follow-up.
+- Procurement cost-line categorization (fixed): cost type now derived from the linked request's category: Equipment→Equipment, Medications→Medications, Facilities→Facility, Beds→Supplies, Vehicles→Equipment. Standalone orders (no linked request) keep booking as Supplies to preserve prior behavior. Previously hardcoded as `cost_type: 'supplies'`; legacy cost lines have the wrong type and were flagged for manual fix in the Costs panel (delete/re-add) or inline cost-line editing.
 - Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded (including demo/temporary values).
 
 ## Open questions & assumptions
 
 - Assumption: timezone fixes complete but not yet manually confirmed in a browser (e.g., fresh HICS 202 in the evening). If wrong times persist, suspect stale offline app copy; clear via "Reload app and retry."
-- Not yet confirmed whether offline mode needs graceful handling for networked flows beyond login (data sync, ses…
+- Not yet confirmed whether offline mode needs graceful handling for networked flow…
