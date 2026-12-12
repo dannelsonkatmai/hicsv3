@@ -104,19 +104,24 @@ function JasPanel() {
 }
 
 function IrgPanel() {
+  const { incident } = useIncident();
   const { rows: irgs } = useRecords<IrgTemplate>('irg_templates', { orderBy: 'title' });
   const { getChecked, toggle } = useJasProgress('irg');
   const [irgCode, setIrgCode] = useState('');
 
-  const irg = irgs.find((g) => g.code === irgCode);
-  const checked = getChecked(irgCode);
+  const activationIrg = irgs.find(
+    (g) => incident.scenario && g.title.trim().toLowerCase() === incident.scenario.trim().toLowerCase()
+  );
+  const effectiveCode = irgCode || activationIrg?.code || '';
+  const irg = irgs.find((g) => g.code === effectiveCode);
+  const checked = getChecked(effectiveCode);
   const phases = (irg?.phases ?? []) as Array<{ phase: string; actions: string[] }>;
 
   return (
     <div className="space-y-4">
       <Card title="Select Scenario Guide">
         <Field label="Incident Response Guide">
-          <Select value={irgCode} onChange={(e) => setIrgCode(e.target.value)}>
+          <Select value={effectiveCode} onChange={(e) => setIrgCode(e.target.value)}>
             <option value="">— Select a scenario —</option>
             {irgs.map((g) => (
               <option key={g.id} value={g.code}>{g.title}</option>
@@ -125,8 +130,16 @@ function IrgPanel() {
         </Field>
       </Card>
 
+      {irg && irgCode === '' && activationIrg && (
+        <p className="rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs text-slate-300">
+          Opened automatically from the scenario chosen when this incident was activated ({activationIrg.title}).
+        </p>
+      )}
       {!irg ? (
-        <EmptyState title="Select a scenario to open its response guide" hint="IRGs provide phased response actions for common scenarios — mass casualty, evacuation, active threat, decon, utility failure, and more." />
+        <EmptyState
+          title={incident.scenario ? 'No guide matches the scenario chosen at activation' : 'Select a scenario to open its response guide'}
+          hint={incident.scenario ? `The incident was activated with scenario “${incident.scenario}”, which does not match any guide title. Pick one below.` : 'IRGs provide phased response actions for common scenarios — mass casualty, evacuation, active threat, decon, utility failure, and more.'}
+        />
       ) : (
         phases.map((phase, phaseIndex) => (
           <Card key={phase.phase} title={phase.phase}>
@@ -138,7 +151,7 @@ function IrgPanel() {
                     key={key}
                     checked={Boolean(checked[key])}
                     label={action}
-                    onToggle={() => void toggle(irgCode, key)}
+                    onToggle={() => void toggle(effectiveCode, key)}
                   />
                 );
               })}
