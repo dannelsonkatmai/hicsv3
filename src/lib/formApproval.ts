@@ -29,10 +29,10 @@ export function stampApprovalData(
 ): Record<string, unknown> {
   const next = { ...data };
   for (const key of STAMP_KEYS.approved_by) {
-    if (!(key in next)) next[key] = stamp.approverName;
+    if (typeof next[key] !== 'string' || (next[key] as string).trim() === '') next[key] = stamp.approverName;
   }
   for (const key of STAMP_KEYS.approved_at) {
-    if (!(key in next)) next[key] = stamp.approvedAt;
+    if (typeof next[key] !== 'string' || (next[key] as string).trim() === '') next[key] = stamp.approvedAt;
   }
   return next;
 }
