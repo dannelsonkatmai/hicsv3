@@ -42,6 +42,7 @@ function PoolPanel() {
   });
   const [showNew, setShowNew] = useState(false);
   const [draft, setDraft] = useState<Partial<LaborPoolEntry>>({ status: 'available' });
+  const [dupeWarning, setDupeWarning] = useState<string | null>(null);
   const [assignTarget, setAssignTarget] = useState<LaborPoolEntry | null>(null);
   const [assignment, setAssignment] = useState('');
   const [assignUnit, setAssignUnit] = useState('');
@@ -49,8 +50,21 @@ function PoolPanel() {
   const available = entries.filter((e) => e.status === 'available');
   const assigned = entries.filter((e) => e.status === 'assigned');
 
+  const nameIsCheckedIn = (name: string) => {
+    const normalized = name.trim().toLowerCase();
+    return entries.find((e) => e.status !== 'released' && e.person_name.trim().toLowerCase() === normalized);
+  };
+
   const checkIn = async (e: FormEvent) => {
     e.preventDefault();
+    const name = (draft.person_name ?? '').trim();
+    const existing = nameIsCheckedIn(name);
+    if (existing && !dupeWarning) {
+      setDupeWarning(
+        `${existing.person_name} is already checked in to this labor pool (status: ${titleCase(existing.status)}${existing.current_assignment ? `, assigned to ${existing.current_assignment}` : ''}). Check them in again only if this is genuinely a second, separate entry.`
+      );
+      return;
+    }
     await saveRecord('labor_pool_entries', {
       ...draft,
       incident_id: incident.id,
@@ -60,6 +74,7 @@ function PoolPanel() {
     } as Record<string, unknown>);
     setShowNew(false);
     setDraft({ status: 'available' });
+    setDupeWarning(null);
     await reload();
   };
 
@@ -109,7 +124,7 @@ function PoolPanel() {
       <Card
         title="Labor Pool"
         subtitle="Staff checked in and available for assignment; match skills to staffing gaps"
-        actions={<Button size="sm" onClick={() => setShowNew(true)}><Plus size={14} /> Check In Staff</Button>}
+        actions={<Button size="sm" onClick={() => { setDupeWarning(null); setShowNew(true); }}><Plus size={14} /> Check In Staff</Button>}
       >
         {entries.length === 0 ? (
           <EmptyState title="Labor pool is empty" hint="Check staff in as they report; assign them to units and needs from here." />
@@ -145,8 +160,11 @@ function PoolPanel() {
       <Modal open={showNew} onClose={() => setShowNew(false)} title="Check In to Labor Pool">
         <form onSubmit={checkIn} className="space-y-4">
           <Field label="Name" required>
-            <Input value={draft.person_name ?? ''} onChange={(e) => setDraft((d) => ({ ...d, person_name: e.target.value }))} required />
+            <Input value={draft.person_name ?? ''} onChange={(e) => { setDraft((d) => ({ ...d, person_name: e.target.value })); if (dupeWarning) setDupeWarning(null); }} required />
           </Field>
+          {dupeWarning && (
+            <p className="rounded-lg border border-amber-700 bg-amber-900/40 px-3 py-2 text-sm text-amber-200">{dupeWarning}</p>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Role / Primary Skill">
               <Input value={draft.role_or_skill ?? ''} onChange={(e) => setDraft((d) => ({ ...d, role_or_skill: e.target.value }))} placeholder="RN, Respiratory Tech, Runner…" />
@@ -157,7 +175,9 @@ function PoolPanel() {
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setShowNew(false)}>Cancel</Button>
-            <Button type="submit">Check In</Button>
+            <Button type="submit" variant={dupeWarning ? 'danger' : 'primary'}>
+              {dupeWarning ? 'Check In Anyway' : 'Check In'}
+            </Button>
           </div>
         </form>
       </Modal>
