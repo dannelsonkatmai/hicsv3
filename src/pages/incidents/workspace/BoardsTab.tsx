@@ -27,6 +27,8 @@ interface BoardConfig {
   fields: BoardField[];
   /** Optional derived values computed before save. */
   derive?: (row: Record<string, unknown>) => Record<string, unknown>;
+  /** Returns a friendly error message if the row's numbers are impossible. */
+  validate?: (row: Record<string, unknown>) => string | null;
   statusKey?: string;
 }
 
@@ -45,7 +47,25 @@ const BOARDS: BoardConfig[] = [
       { key: 'surge_beds_available', label: 'Surge Avail', type: 'number' },
       { key: 'divert_status', label: 'Divert', type: 'select', options: ['open', 'partial', 'divert'] }
     ],
-    statusKey: 'divert_status'
+    statusKey: 'divert_status',
+    validate: (row) => {
+      for (const key of ['staffed_beds', 'occupied_beds', 'available_beds', 'blocked_beds', 'surge_beds_available']) {
+        if ((Number(row[key]) || 0) < 0) {
+          const label = BED_FIELD_LABELS[key] ?? key;
+          return `${label} can't be a negative number.`;
+        }
+      }
+      const staffed = Number(row.staffed_beds) || 0;
+      const occupied = Number(row.occupied_beds) || 0;
+      const available = Number(row.available_beds) || 0;
+      if (occupied > staffed) {
+        return `Occupied (${occupied}) can't be more than staffed beds (${staffed}). Check the numbers for this unit and save again.`;
+      }
+      if (occupied + available > staffed) {
+        return `Occupied (${occupied}) + available (${available}) = ${occupied + available}, which is more than the ${staffed} staffed beds. Occupied plus available should add up to staffed.`;
+      }
+      return null;
+    }
   },
   {
     key: 'acuity',
@@ -101,6 +121,14 @@ const BOARDS: BoardConfig[] = [
   }
 ];
 
+const BED_FIELD_LABELS: Record<string, string> = {
+  staffed_beds: 'Staffed',
+  occupied_beds: 'Occupied',
+  available_beds: 'Available',
+  blocked_beds: 'Blocked',
+  surge_beds_available: 'Surge Avail'
+};
+
 const DEFAULT_SYSTEMS = [
   'Electrical Power — Normal', 'Electrical Power — Generator', 'Water — Domestic', 'Water — Potable',
   'Medical Gases', 'HVAC', 'Steam / Boiler', 'Sewage / Sanitation', 'IT / EHR', 'Telephone / Communications',
@@ -130,14 +158,24 @@ function Board({ config }: { config: BoardConfig }) {
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [snapshotting, setSnapshotting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const openEditor = (row: Record<string, unknown> | null) => {
     setEditing(row ?? {});
     setDraft(row ? { ...row } : {});
+    setError(null);
   };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (config.validate) {
+      const problem = config.validate(draft);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+    setError(null);
     const derived = config.derive ? config.derive(draft) : {};
     await saveRecord(config.table, {
       ...draft,
@@ -267,6 +305,9 @@ function Board({ config }: { config: BoardConfig }) {
               )}
             </Field>
           ))}
+          {error && (
+            <p className="rounded-lg border border-red-700 bg-red-900/40 px-3 py-2 text-sm text-red-200">{error}</p>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setEditing(null)}>Cancel</Button>
             <Button type="submit">Save</Button>
