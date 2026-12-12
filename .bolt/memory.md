@@ -12,7 +12,8 @@
 - Patient tracking module includes Patient Tracking and Evacuation count-entry panels plus Casualty Count and Family Reunification notes; contains PHI-sensitive free-text notes.
 - Form Defaults page manages template-column rows (e.g., 59-row contact lists) with per-tab editors, inline editing, and save/delete.
 - Plans area includes an EOP & Plan Library editor and a Plan Builder with a publish step; plan documents carry effective and next-review dates.
-- Exercises area: scheduling an exercise automatically creates a draft After-Action Report (AAR) immediately — titled after the exercise, with objectives copied in as blank findings. AARs then progress draft → review → final.
+- Exercises area: scheduling an exercise automatically creates a draft After-Action Report (AAR) immediately — titled after the exercise, objectives copied as blank findings; AARs progress draft → review → final.
+- Procurement orders can be created from approved resource requests; each order auto-creates a cost line in the Costs panel.
 
 ## Brand personality & voice
 
@@ -50,14 +51,12 @@
 - Form Defaults rewritten to batch saves and deletes into single requests (was one request per row — slow and allowed deleted rows to reappear mid-leave).
 - Unsaved-changes guard on Form Defaults uses React Router's `useBlocker`; app root uses `createBrowserRouter`/`RouterProvider`.
 - Plan documents: next-review date earlier than effective date is blocked as a hard validation in both plan editors. Two legacy rows still have the problem, left for the user to fix.
-- Exercise → AAR behavior (confirmed existing, no change needed): AAR is created when the exercise is first scheduled, not on completion or later edits; editing the exercise never creates a second AAR; scheduling with status "Completed" still auto-creates the AAR. First edit/save of the auto-created AAR converts it to a normal draft.
+- Exercise → AAR behavior (confirmed existing, no change needed): AAR created on first scheduling, never a second AAR on edits; first edit/save of the auto-created AAR converts it to a normal draft.
+- Procurement cost-line categorization (fixed): order forms previously hardcoded auto-created cost lines as `cost_type: 'supplies'`. Now the cost type is derived from the linked request's category: Equipment→Equipment, Medications→Medications, Facilities→Facility, Beds→Supplies, Vehicles→Equipment. Standalone orders (no linked request) keep booking as Supplies to preserve prior behavior.
+- Known data issue: cost lines created before the fix have the wrong type; user was told to fix manually in the Costs panel (delete/re-add) or request inline cost-line editing.
 - Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded (including demo/temporary values).
 
 ## Open questions & assumptions
 
 - Assumption: timezone fixes complete but not yet manually confirmed in a browser (e.g., fresh HICS 202 in the evening). If wrong times persist, suspect stale offline app copy; clear via "Reload app and retry."
-- Not yet confirmed whether offline mode needs graceful handling for networked flows beyond login (data sync, session refresh).
-- Name-based matching (IC, Finance/Admin chief approvals, labor-pool duplicate detection) is fragile; consider matching by user ID or personnel-directory link.
-- Unresolved: whether to reset the legacy over-threshold approved resource request ($14,500) to "submitted".
-- Unverified: approval guards and edit-lock under offline mode or concurrent approvals; stale-tab UX for lock refusals could be friendlier.
-- Open: whether status-board validation, labor-pool duplicate check, PHI/privacy check, and plan-date validation should…
+- Not yet confirmed whether offline mode needs graceful handling for networked flows beyond login (data sync, ses…
