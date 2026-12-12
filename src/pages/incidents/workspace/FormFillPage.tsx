@@ -12,8 +12,11 @@ import { stampApprovalData, clearApprovalStamp, validateForApproval } from '../.
 import { categoriesForField } from '../../../data/formDefaultsCatalog';
 import { FormRenderer } from '../../../components/FormRenderer';
 import { LoadDefaultsModal } from '../../../components/LoadDefaultsModal';
-import { Badge, Button, Spinner, statusTone } from '../../../components/ui';
+import { Badge, Button, Field, Select, Spinner, statusTone } from '../../../components/ui';
 import { titleCase } from '../../../lib/utils';
+import { sortByPositionOrder } from '../../../data/himtPositions';
+import { useRecords } from '../../../hooks/useRecords';
+import type { HimtAssignment } from '../../../types/domain';
 import { format } from 'date-fns';
 import { useResolvedTemplates } from './FormsTab';
 import type { FormInstance } from '../../../types/domain';
@@ -23,7 +26,6 @@ export function FormFillPage() {
   const { instanceId = '' } = useParams();
   const navigate = useNavigate();
   const { incident, currentPeriod } = useIncident();
-  const { profile, can } = useAuth();
   const templates = useResolvedTemplates();
 
   const [instance, setInstance] = useState<FormInstance | null>(null);
@@ -34,6 +36,10 @@ export function FormFillPage() {
   const [error, setError] = useState('');
   const [savedAt, setSavedAt] = useState('');
   const [defaultsField, setDefaultsField] = useState<TemplateField | null>(null);
+  const { profile, can } = useAuth();
+  const { rows: himtAssignments } = useRecords<HimtAssignment>('himt_assignments', {
+    match: { incident_id: incident.id }
+  });
 
   useEffect(() => {
     void getRecord<FormInstance>('form_instances', instanceId).then((row) => {
@@ -51,6 +57,10 @@ export function FormFillPage() {
 
   const locked = instance.status === 'approved' || instance.status === 'final';
   const readOnly = locked;
+  const assignedPeople = sortByPositionOrder(
+    himtAssignments.filter((a) => !a.released_at),
+    (a) => a.position_code
+  );
 
   const save = async (statusOverride?: FormInstance['status']) => {
     setError('');
@@ -158,6 +168,30 @@ export function FormFillPage() {
       </div>
 
       {error && <p className="mb-4 rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-300">{error}</p>}
+
+      {template.code === 'HICS 213' && !readOnly && assignedPeople.length > 0 && (
+        <div className="mb-4">
+          <Field label="Choose recipient from assigned positions">
+            <p className="mb-1 text-xs text-slate-500">Fills To (Name) and To (Position); you can still edit them below.</p>
+            <Select
+              value=""
+              onChange={(e) => {
+                const picked = assignedPeople.find((a) => a.id === e.target.value);
+                if (!picked) return;
+                setData((d) => ({ ...d, to_name: picked.assignee_name, to_position: picked.position_title || picked.position_code }));
+                setDirty(true);
+              }}
+            >
+              <option value="">— Select a position holder —</option>
+              {assignedPeople.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.assignee_name} — {a.position_title || a.position_code}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
 
       <FormRenderer
         template={template}
