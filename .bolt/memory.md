@@ -11,28 +11,32 @@
 ## Brand personality & voice
 
 - Errors and technical messages are translated into plain, friendly language with clear next steps rather than raw browser/network errors.
-- Approval-guard messages name the specific blocker, e.g. "Only the assigned Incident Commander (Dr. Whitfield) can IC-approve the IAP" or count of forms still needing approval.
+- Approval-guard messages name the specific blocker (e.g., assigned IC name, or count of forms still needing approval).
 
 ## Visual design & UX direction
 
 - Login screen surfaces recoverable network failures via an explanatory message plus a primary "Reload app and retry" button that clears cached service-worker assets and reloads.
 - Form date/time fields are prefilled with the device's local date and time, not server UTC.
-- Approval UI hints should be accurate to behavior: don't promise automatic actions (e.g., don't say the app will approve drafts); point users to the correct tab (e.g., Forms tab) instead.
+- Approval UI hints must be accurate to behavior: don't promise automatic actions the app doesn't perform; point users to the correct tab instead.
+- Approved forms are read-only in the UI; editing requires an explicit "Reopen to edit" action that clears the approval stamp.
 
 ## Decisions, constraints & rationale
 
 - Supabase is the auth/data backend; verified reachable server-side — "Failed to fetch" at login is browser-side (stale service worker cache, blocked preview connection, or extensions).
-- All date/time handling is local-time based: shared helpers in utils (`todayLocal`, `localTime`, `isoToLocalDateTimeInput`, `localDateTimeToISO`) convert with the user's timezone offset; "needed by" datetimes are stored as exact instants and rendered back in local time.
-- Database date columns must not use UTC-based defaults (`DEFAULT CURRENT_DATE` was removed); forms and auto-created rows (e.g., cost lines from purchase orders) stamp the user's local date explicitly. Audit any remaining UTC wall-clock string construction in new fields.
-- JAS checklist state lives in `jas_progress` rows keyed by incident + position. Duplicates for the same key once caused tabs to read/write different rows (checks vanishing, progress stuck). Fixes: (1) DB uniqueness constraint on incident + position, (2) both Overview and JAS/IRG tabs use one shared hook, and (3) the hook unions checks across any legacy duplicate rows instead of trusting a single row — resilient to offline-queue replays.
-- IAP approval must not auto-approve attached Draft forms: both approval paths first verify every attached form is Approved and refuse with a count otherwise. Rationale: silent draft approval produced invalid IAPs.
-- IAP IC-approval is restricted to the user matching the Incident Commander assigned in the HIMT tab (position `IC`); if no IC is assigned, or the signer differs, approval is blocked with a clear message. Both approval paths enforce this. Current match is by name — approver must be signed in under the exact name in the HIMT assignment.
-- Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded.
+- All date/time handling is local-time based: shared utils helpers (`todayLocal`, `localTime`, `isoToLocalDateTimeInput`, `localDateTimeToISO`) convert with the user's timezone offset; "needed by" datetimes are stored as exact instants and rendered back in local time.
+- Database date columns must not use UTC-based defaults (`DEFAULT CURRENT_DATE` was removed); forms and auto-created rows stamp the user's local date explicitly.
+- JAS checklist state lives in `jas_progress` rows keyed by incident + position, with a DB uniqueness constraint on that key. Both tabs use one shared hook that unions checks across legacy duplicate rows — resilient to offline-queue replays.
+- IAP approval must not auto-approve attached Draft forms: both approval paths verify every attached form is Approved and refuse with a count otherwise.
+- IAP IC-approval is restricted to the user matching the Incident Commander assigned in the HIMT tab (position `IC`); both paths enforce this. Matching is currently by exact name.
+- **Form approval stamping is guaranteed server-side.** A Postgres trigger stamps `approved_by` (name looked up from profiles — there is no `approved_by_name` column on the table) and `approved_at` (stored as proper ISO string so client date inputs parse it) into the form's visible `data` fields on approval, regardless of which screen performs the approval. Client-side stamping helpers were kept but fixed to overwrite blank pre-existing fields.
+- **Approved forms are edit-locked at the database level**: an update changing `data` of an approved form is refused with a friendly message pointing to "Reopen to edit". Reopen clears the stamp. Known gap: users in stale tabs get a raw refusal until reload.
+- Approval-stamp backfills/lock-trigger interactions: the trigger only fires on UPDATE; bulk backfills required temporarily disabling it. Legacy approved forms were backfilled and their timestamps normalized to ISO.
+- Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded (including demo/temporary values).
 
 ## Open questions & assumptions
 
-- Assumption: timezone fixes are complete — verified in code and live DB, but not yet manually confirmed in a browser (e.g., opening a fresh HICS 202 in the evening to check the prepared date).
+- Assumption: timezone fixes are complete — verified in code and live DB, but not yet manually confirmed in a browser (e.g., opening a fresh HICS 202 in the evening).
 - If wrong times persist on screen, a stale offline app copy is the suspected culprit; clear via "Reload app and retry."
-- Not yet confirmed whether offline mode needs graceful handling for other networked flows beyond login (e.g., data sync, session refresh).
-- IC matching by name is fragile (duplicate names, rename mismatches); consider matching by user ID or personnel-directory link instead.
-- Unverified: whether the new approval guards behave correctly under offline mode or concurrent approvals.
+- Not yet confirmed whether offline mode needs graceful handling for other networked flows beyond login (data sync, session refresh).
+- IC matching by name is fragile (duplicates, renames); consider matching by user ID or personnel-directory link.
+- Unverified: approval guards and the new edit-lock under offline mode or concurrent approvals; stale-tab UX for lock refusals could be friendlier.
