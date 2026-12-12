@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Plus, ShieldAlert } from 'lucide-react';
+import { Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { useIncident } from './IncidentContext';
 import { useRecords } from '../../../hooks/useRecords';
-import { saveRecord } from '../../../lib/repo';
+import { deleteRecord, saveRecord } from '../../../lib/repo';
 import { findPhiIssues } from '../../../lib/noPhi';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, StatCard, Tabs, Textarea, statusTone } from '../../../components/ui';
 import { fmtDateTime, sumBy, titleCase } from '../../../lib/utils';
@@ -78,12 +78,20 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
       incident_id: incident.id,
       operational_period_id: currentPeriod?.id ?? null,
       tracking_type: type,
-      recorded_at: new Date().toISOString()
+      recorded_at: draft.recorded_at ?? new Date().toISOString()
     } as Record<string, unknown>);
     setShowNew(false);
     setDraft({ category: CATEGORIES[0], status: 'in_place', patient_count: 0 });
     await reload();
   };
+
+  const openEditor = (row: PatientTrackingSummary | null) => {
+    setError('');
+    setDraft(row ? { ...row } : { category: CATEGORIES[0], status: 'in_place', patient_count: 0 });
+    setEditing(row);
+    setShowNew(true);
+  };
+  const [editing, setEditing] = useState<PatientTrackingSummary | null>(null);
 
   return (
     <div className="space-y-4">
@@ -93,12 +101,12 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
       </div>
       <Card
         title={type === 'evacuation' ? 'Evacuation Counts (HICS 255/260 aggregate)' : 'Patient Tracking Counts (HICS 254 aggregate)'}
-        actions={<Button size="sm" onClick={() => setShowNew(true)}><Plus size={14} /> Add Count</Button>}
+        actions={<Button size="sm" onClick={() => openEditor(null)}><Plus size={14} /> Add Count</Button>}
       >
         {all.length === 0 ? (
           <EmptyState title="No count entries yet" />
         ) : (
-          <DataTable head={['Category', 'Unit / Area', type === 'evacuation' ? 'Destination' : 'Location', 'Status', 'Count', 'Recorded']}>
+          <DataTable head={['Category', 'Unit / Area', type === 'evacuation' ? 'Destination' : 'Location', 'Status', 'Count', 'Recorded', '']}>
             {all.map((row) => (
               <tr key={row.id} className="hover:bg-slate-800/70">
                 <td className="px-4 py-3 text-sm">{row.category}</td>
@@ -107,13 +115,27 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
                 <td className="px-4 py-3"><Badge tone={statusTone(row.status)}>{titleCase(row.status)}</Badge></td>
                 <td className="px-4 py-3 text-sm font-semibold">{row.patient_count}</td>
                 <td className="px-4 py-3 text-sm text-slate-400">{fmtDateTime(row.recorded_at)}</td>
+                <td className="px-4 py-3">
+                  <div className="flex gap-1">
+                    <button onClick={() => openEditor(row)} className="rounded p-1.5 text-slate-400 hover:bg-slate-700" title="Edit">
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      onClick={() => void deleteRecord('patient_tracking_summaries', String(row.id)).then(reload)}
+                      className="rounded p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-300"
+                      title="Remove"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
           </DataTable>
         )}
       </Card>
 
-      <Modal open={showNew} onClose={() => setShowNew(false)} title="Add Aggregate Count">
+      <Modal open={showNew} onClose={() => setShowNew(false)} title={editing ? 'Edit Aggregate Count' : 'Add Aggregate Count'}>
         <form onSubmit={submit} className="space-y-4">
           {error && <p className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-300">{error}</p>}
           <div className="grid grid-cols-2 gap-4">
@@ -142,7 +164,7 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setShowNew(false)}>Cancel</Button>
-            <Button type="submit">Add Count</Button>
+            <Button type="submit">{editing ? 'Save Changes' : 'Add Count'}</Button>
           </div>
         </form>
       </Modal>
@@ -161,9 +183,16 @@ function CasualtyPanel() {
   });
   const [showNew, setShowNew] = useState(false);
   const [draft, setDraft] = useState<Partial<CasualtySummary>>({ category: 'treated_released', patient_count: 0 });
+  const [error, setError] = useState('');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setError('');
+    const issues = findPhiIssues(draft);
+    if (issues.length) {
+      setError(`Blocked by the no-PHI rule: ${issues.map((i) => i.message).join('; ')}`);
+      return;
+    }
     await saveRecord('casualty_summaries', {
       ...draft,
       incident_id: incident.id,
@@ -209,6 +238,7 @@ function CasualtyPanel() {
 
       <Modal open={showNew} onClose={() => setShowNew(false)} title="Add Casualty Count">
         <form onSubmit={submit} className="space-y-4">
+          {error && <p className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-300">{error}</p>}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Category">
               <Select value={draft.category ?? 'treated_released'} onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))}>
@@ -241,11 +271,18 @@ function ReunificationPanel() {
   });
   const [showNew, setShowNew] = useState(false);
   const [draft, setDraft] = useState<Partial<ReunificationLog>>({ inquiries_received: 0, inquiries_resolved: 0, reunifications_completed: 0, pending_cases: 0 });
+  const [error, setError] = useState('');
 
   const latest = rows[0];
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setError('');
+    const issues = findPhiIssues(draft);
+    if (issues.length) {
+      setError(`Blocked by the no-PHI rule: ${issues.map((i) => i.message).join('; ')}`);
+      return;
+    }
     await saveRecord('reunification_log', { ...draft, incident_id: incident.id, recorded_at: new Date().toISOString() } as Record<string, unknown>);
     setShowNew(false);
     await reload();
@@ -284,6 +321,7 @@ function ReunificationPanel() {
 
       <Modal open={showNew} onClose={() => setShowNew(false)} title="Update Reunification Counts">
         <form onSubmit={submit} className="space-y-4">
+          {error && <p className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-300">{error}</p>}
           <div className="grid grid-cols-2 gap-4">
             {([
               ['inquiries_received', 'Inquiries Received'],
