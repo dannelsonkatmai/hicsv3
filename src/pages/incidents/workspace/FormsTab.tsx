@@ -11,7 +11,7 @@ import { exportFormPdf } from '../../../lib/pdf';
 import { logAudit } from '../../../lib/audit';
 import { Badge, Button, Card, DataTable, EmptyState, Tabs, statusTone } from '../../../components/ui';
 import { fmtDateTime, titleCase } from '../../../lib/utils';
-import type { FormInstance, HimtAssignment } from '../../../types/domain';
+import type { FormInstance, HimtAssignment, Objective } from '../../../types/domain';
 import type { FormTemplateDef } from '../../../types/forms';
 
 // Resolve the working template set: bundled HICS 2014 standard forms merged
@@ -66,15 +66,23 @@ export function FormsTab() {
   const startForm = async (template: FormTemplateDef) => {
     setBusyCode(template.code);
     try {
-      const himtAssignments = await listRecords<HimtAssignment>('himt_assignments', {
-        match: { incident_id: incident.id }
-      });
+      const [himtAssignments, objectives] = await Promise.all([
+        listRecords<HimtAssignment>('himt_assignments', {
+          match: { incident_id: incident.id }
+        }),
+        listRecords<Objective>('objectives', {
+          match: { incident_id: incident.id },
+          orderBy: 'priority',
+          ascending: true
+        })
+      ]);
       const data = buildPrefillData(template, {
         incident,
         period: currentPeriod,
         profile,
         organization,
-        himtAssignments
+        himtAssignments,
+        objectives
       });
       const instance = await saveRecord('form_instances', {
         incident_id: incident.id,

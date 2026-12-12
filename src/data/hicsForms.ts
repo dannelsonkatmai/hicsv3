@@ -130,12 +130,14 @@ export const HICS_FORM_TEMPLATES: FormTemplateDef[] = [
         header(),
         {
           title: 'Objectives',
+          description: 'Pre-filled from the incident Objectives tab; edit as needed.',
           fields: [
             {
               key: 'objectives',
               label: 'Objectives for this Operational Period',
               type: 'table',
               span: 3,
+              prefill: 'objectives.table',
               columns: [
                 { key: 'priority', label: '#', type: 'number', width: 'narrow' },
                 { key: 'objective', label: 'Objective', type: 'text', width: 'wide' }

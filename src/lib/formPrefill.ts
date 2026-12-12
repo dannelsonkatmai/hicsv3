@@ -1,5 +1,5 @@
 import type { FormTemplateDef } from '../types/forms';
-import type { HimtAssignment, Incident, OperationalPeriod, Organization, Profile } from '../types/domain';
+import type { HimtAssignment, Incident, Objective, OperationalPeriod, Organization, Profile } from '../types/domain';
 import { SECTION_LABELS } from '../data/himtPositions';
 import { fmtDateTime, localTime, todayLocal } from './utils';
 
@@ -10,6 +10,7 @@ export interface PrefillContext {
   organization?: Organization | null;
   facilityName?: string;
   himtAssignments?: HimtAssignment[];
+  objectives?: Objective[];
 }
 
 export function periodLabel(period: OperationalPeriod | null | undefined): string {
@@ -36,7 +37,8 @@ function resolvePath(path: string, ctx: PrefillContext): unknown {
 /**
  * Build initial data for a new form instance: incident/org/user context is
  * pre-populated so responders never retype it, and the HIMT chart flows into
- * the 203/207 assignment tables.
+ * the 203/207 assignment tables, and the Objectives tab flows into the
+ * HICS 202 objectives table.
  */
 export function buildPrefillData(template: FormTemplateDef, ctx: PrefillContext): Record<string, unknown> {
   const data: Record<string, unknown> = {};
@@ -52,6 +54,11 @@ export function buildPrefillData(template: FormTemplateDef, ctx: PrefillContext)
               name: a.assignee_name,
               contact: a.contact_info
             }));
+        } else if (field.prefill === 'objectives.table' && ctx.objectives?.length) {
+          data[field.key] = ctx.objectives.map((o) => ({
+            priority: o.priority,
+            objective: o.description
+          }));
         } else if (field.defaultRows) {
           data[field.key] = field.defaultRows.map((row) => ({ ...row }));
         } else {
