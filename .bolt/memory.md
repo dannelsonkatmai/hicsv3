@@ -2,8 +2,9 @@
 
 ## Product intent & audience
 
-- Web app (Vite + React) with user authentication backed by Supabase.
-- Built as an offline-capable PWA: app assets are cached for offline use, which interacts with network-dependent flows like login.
+- Vite + React incident-management web app implementing ICS/HICS forms (HICS 202, 203, resource requests, cost analysis) backed by Supabase (auth + data).
+- Offline-capable PWA: app assets cached for offline use; interacts with network-dependent flows like login.
+- Audience includes U.S. users across time zones (e.g., Alaska); correctness of local-vs-UTC times matters, especially for evening use.
 
 ## Brand personality & voice
 
@@ -12,14 +13,18 @@
 ## Visual design & UX direction
 
 - Login screen surfaces recoverable network failures via an explanatory message plus a primary "Reload app and retry" button that clears cached service-worker assets and reloads.
+- Form date/time fields are prefilled with the device's local date and time, not server UTC.
 
 ## Decisions, constraints & rationale
 
-- Supabase is the auth/data backend; verified reachable server-side — "Failed to fetch" at login is a browser-side network issue (stale service worker cache, blocked preview connection, or interfering extensions).
-- Login flow detects unreachable-backend conditions and offers a cache-clearing reload instead of surfacing the raw fetch error; this resolves the most common cause (stale offline copy intercepting requests).
-- Authentication is required for app access; auth secrets live in secure storage/environment — never committed or hardcoded.
+- Supabase is the auth/data backend; verified reachable server-side — "Failed to fetch" at login is browser-side (stale service worker cache, blocked preview connection, or extensions).
+- All date/time handling must be local-time based: shared helpers in utils (`todayLocal`, `localTime`, `isoToLocalDateTimeInput`, `localDateTimeToISO`) convert with the user's timezone offset; "needed by" datetimes are stored as exact instants and rendered back in local time so entered values don't shift by the UTC offset.
+- Database date columns must not use UTC-based defaults (`DEFAULT CURRENT_DATE` was removed); forms and auto-created rows (e.g., cost lines from purchase orders) stamp the user's local date explicitly.
+- Prefer auditing for any remaining UTC wall-clock string construction when adding new form fields or DB defaults — this class of bug hits any U.S. user in the evening (UTC date ahead of local).
+- Authentication required for app access; auth secrets live in secure storage/environment — never committed or hardcoded.
 
 ## Open questions & assumptions
 
-- Assumption: preview-window connection blocking and extensions are residual causes; if "Failed to fetch" persists after reload, the preview environment's network path may need investigation.
+- Assumption: timezone fixes are complete — verified in code and live DB, but not yet manually confirmed in a browser (e.g., opening a fresh HICS 202 in the evening to check the prepared date).
+- If wrong times persist on screen, a stale offline app copy is the suspected culprit; clear via "Reload app and retry."
 - Not yet confirmed whether offline mode needs graceful handling for other networked flows beyond login (e.g., data sync, session refresh).
