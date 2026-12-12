@@ -24,22 +24,30 @@ export function ObjectivesTab() {
 
   const [showObjective, setShowObjective] = useState(false);
   const [objDescription, setObjDescription] = useState('');
+  const [objError, setObjError] = useState('');
   const [objSection, setObjSection] = useState('Operations');
   const [showTask, setShowTask] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
+  const [taskError, setTaskError] = useState('');
   const [taskSection, setTaskSection] = useState('Operations');
 
   const addObjective = async (e: FormEvent) => {
     e.preventDefault();
+    const description = objDescription.trim();
+    if (!description) {
+      setObjError('Please enter the objective text — it can’t be blank.');
+      return;
+    }
     await saveRecord('objectives', {
       incident_id: incident.id,
       operational_period_id: currentPeriod?.id ?? null,
-      description: objDescription,
+      description,
       priority: objectives.length + 1,
       status: 'open',
       owner_section: objSection
     });
     setObjDescription('');
+    setObjError('');
     setShowObjective(false);
     await reload();
   };
@@ -54,14 +62,20 @@ export function ObjectivesTab() {
   const addTask = async (e: FormEvent) => {
     e.preventDefault();
     if (!showTask) return;
+    const title = taskTitle.trim();
+    if (!title) {
+      setTaskError('Please enter the task text — it can’t be blank.');
+      return;
+    }
     await saveRecord('incident_tasks', {
       incident_id: incident.id,
       objective_id: showTask,
-      title: taskTitle,
+      title,
       assigned_section: taskSection,
       status: 'open'
     });
     setTaskTitle('');
+    setTaskError('');
     setShowTask(null);
     await reloadTasks();
   };
@@ -137,8 +151,9 @@ export function ObjectivesTab() {
       <Modal open={showObjective} onClose={() => setShowObjective(false)} title="Add Incident Objective">
         <form onSubmit={addObjective} className="space-y-4">
           <Field label="Objective" required>
-            <Textarea value={objDescription} onChange={(e) => setObjDescription(e.target.value)} required placeholder="e.g., Establish surge capacity of 20 additional med-surg beds within 4 hours" />
+            <Textarea value={objDescription} onChange={(e) => { setObjDescription(e.target.value); setObjError(''); }} required placeholder="e.g., Establish surge capacity of 20 additional med-surg beds within 4 hours" />
           </Field>
+          {objError && <p className="text-sm text-rose-400">{objError}</p>}
           <Field label="Owning Section">
             <Select value={objSection} onChange={(e) => setObjSection(e.target.value)}>
               {SECTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -154,8 +169,9 @@ export function ObjectivesTab() {
       <Modal open={Boolean(showTask)} onClose={() => setShowTask(null)} title="Add Task">
         <form onSubmit={addTask} className="space-y-4">
           <Field label="Task" required>
-            <Input value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} required placeholder="e.g., Open overflow unit on 4 West" />
+            <Input value={taskTitle} onChange={(e) => { setTaskTitle(e.target.value); setTaskError(''); }} required placeholder="e.g., Open overflow unit on 4 West" />
           </Field>
+          {taskError && <p className="text-sm text-rose-400">{taskError}</p>}
           <Field label="Assigned Section">
             <Select value={taskSection} onChange={(e) => setTaskSection(e.target.value)}>
               {SECTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
