@@ -5,6 +5,7 @@ import { useRecords } from '../../../hooks/useRecords';
 import { deleteRecord, saveRecord } from '../../../lib/repo';
 import { findPhiIssues } from '../../../lib/noPhi';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, StatCard, Tabs, Textarea, statusTone } from '../../../components/ui';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { fmtDateTime, sumBy, titleCase } from '../../../lib/utils';
 import type { CasualtySummary, PatientTrackingSummary, ReunificationLog } from '../../../types/domain';
 
@@ -92,6 +93,7 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
     setShowNew(true);
   };
   const [editing, setEditing] = useState<PatientTrackingSummary | null>(null);
+  const [deleting, setDeleting] = useState<PatientTrackingSummary | null>(null);
 
   return (
     <div className="space-y-4">
@@ -121,7 +123,7 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
                       <Pencil size={14} />
                     </button>
                     <button
-                      onClick={() => void deleteRecord('patient_tracking_summaries', String(row.id)).then(reload)}
+                      onClick={() => setDeleting(row)}
                       className="rounded p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-300"
                       title="Remove"
                     >
@@ -168,6 +170,19 @@ function TrackingPanel({ type }: { type: 'tracking' | 'evacuation' }) {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Remove count entry"
+        message="Remove this tracking count from the board? This can't be undone."
+        confirmLabel="Remove"
+        onConfirm={() => {
+          const target = deleting;
+          setDeleting(null);
+          if (target) void deleteRecord('patient_tracking_summaries', String(target.id)).then(reload);
+        }}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   );
 }

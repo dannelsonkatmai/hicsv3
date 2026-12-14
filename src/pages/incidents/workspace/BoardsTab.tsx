@@ -4,6 +4,7 @@ import { useIncident } from './IncidentContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord, deleteRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, StatCard, Tabs, statusTone } from '../../../components/ui';
 import { codeLabel, sumBy, titleCase } from '../../../lib/utils';
 
@@ -42,7 +43,7 @@ const BOARDS: BoardConfig[] = [
       { key: 'bed_type', label: 'Bed Type', type: 'select', options: ['ed', 'icu', 'med_surg', 'peds', 'ob', 'periop', 'behavioral', 'stepdown', 'other'] },
       { key: 'staffed_beds', label: 'Staffed', type: 'number' },
       { key: 'occupied_beds', label: 'Occupied', type: 'number' },
-      { key: 'available_beds', label: 'Available', type: 'number' },
+      { key: 'available_beds', label: 'Available (auto)', type: 'number' },
       { key: 'blocked_beds', label: 'Blocked', type: 'number' },
       { key: 'surge_beds_available', label: 'Surge Avail', type: 'number' },
       { key: 'divert_status', label: 'Divert', type: 'select', options: ['open', 'partial', 'divert'] }
@@ -135,8 +136,7 @@ const DEFAULT_SYSTEMS = [
   'Fire Alarm / Suppression', 'Elevators', 'Security / Access Control', 'Food Services', 'Structural Integrity'
 ];
 
-export function BoardsTab() {
-  const [board, setBoard] = useState('beds');
+export function BoardsTab() {  const [board, setBoard] = useState('beds');
   const config = BOARDS.find((b) => b.key === board)!;
   return (
     <div>
@@ -159,6 +159,7 @@ function Board({ config }: { config: BoardConfig }) {
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [snapshotting, setSnapshotting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Record<string, unknown> | null>(null);
 
   const openEditor = (row: Record<string, unknown> | null) => {
     setEditing(row ?? {});
@@ -185,6 +186,13 @@ function Board({ config }: { config: BoardConfig }) {
       recorded_at: new Date().toISOString()
     });
     setEditing(null);
+    await reload();
+  };
+
+  const removeRow = async (row: Record<string, unknown>) => {
+    if (!deleting) return;
+    await deleteRecord(config.table, String(deleting.id));
+    setDeleting(null);
     await reload();
   };
 
@@ -268,7 +276,7 @@ function Board({ config }: { config: BoardConfig }) {
                       <Pencil size={14} />
                     </button>
                     <button
-                      onClick={() => void deleteRecord(config.table, String(row.id)).then(reload)}
+                      onClick={() => setDeleting(row)}
                       className="rounded p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-300"
                       title="Remove"
                     >
@@ -285,7 +293,15 @@ function Board({ config }: { config: BoardConfig }) {
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={`${config.label} — ${draft.id ? 'Edit' : 'Add'} Row`}>
         <form onSubmit={save} className="space-y-4">
           {config.fields.map((field) => (
-            <Field key={field.key} label={field.label}>
+            <Field
+              key={field.key}
+              label={field.label}
+              hint={
+                config.key === 'beds' && field.key === 'available_beds'
+                  ? 'Calculated as staffed minus occupied. Update staffed or occupied and it recalculates.'
+                  : undefined
+              }
+            >
               {field.type === 'select' ? (
                 <Select
                   value={String(draft[field.key] ?? '')}
@@ -301,7 +317,18 @@ function Board({ config }: { config: BoardConfig }) {
                   type={field.type === 'number' ? 'number' : 'text'}
                   value={draft[field.key] === undefined || draft[field.key] === null ? '' : String(draft[field.key])}
                   onChange={(e) =>
-                    setDraft((d) => ({ ...d, [field.key]: field.type === 'number' ? Number(e.target.value) : e.target.value }))
+                    setDraft((d) => {
+                      const next = { ...d, [field.key]: field.type === 'number' ? Number(e.target.value) : e.target.value };
+                      if (
+                        config.key === 'beds' &&
+                        (field.key === 'staffed_beds' || field.key === 'occupied_beds')
+                      ) {
+                        const staffed = Number(next.staffed_beds) || 0;
+                        const occupied = Number(next.occupied_beds) || 0;
+                        next.available_beds = Math.max(staffed - occupied, 0);
+                      }
+                      return next;
+                    })
                   }
                 />
               )}
@@ -316,6 +343,15 @@ function Board({ config }: { config: BoardConfig }) {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={`Remove ${config.label} entry`}
+        message="This removes the row from the board. This can't be undone."
+        confirmLabel="Remove"
+        onConfirm={() => void removeRow(deleting!)}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   );
 }

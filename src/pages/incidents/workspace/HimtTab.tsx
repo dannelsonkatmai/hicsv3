@@ -7,6 +7,7 @@ import { logAudit } from '../../../lib/audit';
 import { logActivity, formatAssignmentEntry, formatReleaseEntry } from '../../../lib/activityLog';
 import { STANDARD_HIMT_POSITIONS, SECTION_LABELS, SECTION_ORDER } from '../../../data/himtPositions';
 import { Button, Card, Field, Input, Modal, Select } from '../../../components/ui';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { cn } from '../../../lib/utils';
 import type { HimtAssignment, HimtPosition, Personnel, FormDefaultRow } from '../../../types/domain';
 import type { HicsSection } from '../../../types/domain';
@@ -42,6 +43,7 @@ export function HimtTab() {
   }, [catalogRows]);
 
   const [assigning, setAssigning] = useState<HimtPosition | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<HimtAssignment | null>(null);
   const [assigneeName, setAssigneeName] = useState('');
   const [personnelId, setPersonnelId] = useState('');
   const [defaultContactId, setDefaultContactId] = useState('');
@@ -100,18 +102,20 @@ export function HimtTab() {
   };
 
   const release = async (assignment: HimtAssignment) => {
+    if (!releaseTarget) return;
     await saveRecord('himt_assignments', {
-      ...assignment,
+      ...releaseTarget,
       released_at: new Date().toISOString()
     } as unknown as Record<string, unknown>);
-    logAudit('himt.released', 'himt_assignment', assignment.id, { position: assignment.position_title });
+    logAudit('himt.released', 'himt_assignment', releaseTarget.id, { position: releaseTarget.position_title });
     logActivity(
       incident.id,
       currentPeriod?.id ?? null,
-      SECTION_LABELS[assignment.section as HicsSection] || 'Command',
-      assignment.position_title,
-      formatReleaseEntry(assignment.position_title, assignment.assignee_name)
+      SECTION_LABELS[releaseTarget.section as HicsSection] || 'Command',
+      releaseTarget.position_title,
+      formatReleaseEntry(releaseTarget.position_title, releaseTarget.assignee_name)
     );
+    setReleaseTarget(null);
     await reload();
   };
 
@@ -146,7 +150,7 @@ export function HimtTab() {
                           {assignment.contact_info && <p className="text-xs text-slate-400">{assignment.contact_info}</p>}
                         </div>
                         <button
-                          onClick={() => void release(assignment)}
+                          onClick={() => setReleaseTarget(assignment)}
                           className="rounded p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-300"
                           title="Release from position"
                         >
@@ -210,6 +214,16 @@ export function HimtTab() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={releaseTarget !== null}
+        title="Release from position"
+        message={`Release ${releaseTarget?.assignee_name ?? ''} from ${releaseTarget?.position_title ?? 'this position'}? The position becomes unassigned on the org chart.`}
+        confirmLabel="Release"
+        variant="primary"
+        onConfirm={() => void release(releaseTarget!)}
+        onCancel={() => setReleaseTarget(null)}
+      />
     </div>
   );
 }

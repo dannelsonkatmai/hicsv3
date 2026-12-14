@@ -220,6 +220,29 @@ export function FormFillPage() {
         }
       />
 
+      {!locked && (
+        <div className="sticky bottom-0 -mx-4 mt-4 border-t border-slate-700 bg-slate-900/95 px-4 py-3 backdrop-blur">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">
+              {savedAt ? `Saved ${savedAt}` : dirty ? 'Unsaved changes' : 'No changes yet'}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => exportFormPdf(template, data, { incidentName: incident.name, periodLabel: periodLabel(currentPeriod) })}>
+                <Download size={15} /> PDF
+              </Button>
+              <Button size="sm" onClick={() => void save()} disabled={saving}>
+                <Save size={15} /> {saving ? 'Saving…' : 'Save'}
+              </Button>
+              {!readOnly && instance.status !== 'approved' && can('approve_iap') && (
+                <Button size="sm" variant="success" onClick={() => void save('approved')} disabled={saving}>
+                  <CheckCircle2 size={15} /> Approve
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <LoadDefaultsModal
         open={defaultsField !== null}
         onClose={() => setDefaultsField(null)}

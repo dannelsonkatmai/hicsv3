@@ -4,6 +4,7 @@ import { useIncident } from './IncidentContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord, deleteRecord } from '../../../lib/repo';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Textarea, statusTone } from '../../../components/ui';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { fmtDateTime, localDateTimeToISO, titleCase } from '../../../lib/utils';
 import type { HimtAssignment, IncidentTask, Objective } from '../../../types/domain';
 
@@ -36,6 +37,7 @@ export function ObjectivesTab() {
   const [taskPosition, setTaskPosition] = useState('');
   const [taskDue, setTaskDue] = useState('');
   const [taskDueError, setTaskDueError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Objective | null>(null);
 
   const activeAssignees = assignments.filter((a) => !a.released_at);
 
@@ -141,7 +143,7 @@ export function ObjectivesTab() {
                     <Button size="sm" variant="ghost" onClick={() => { setShowTask(objective.id); setTaskSection(objective.owner_section || 'Operations'); setTaskPosition(''); setTaskDue(''); setTaskDueError(''); }}>
                       <Plus size={14} /> Task
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => void deleteRecord('objectives', objective.id).then(reload)}>
+                    <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(objective)}>
                       Remove
                     </Button>
                   </div>
@@ -226,6 +228,19 @@ export function ObjectivesTab() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Remove objective"
+        message={`Remove this objective${deleteTarget ? ` ("${deleteTarget.description.slice(0, 60)}${deleteTarget.description.length > 60 ? '…' : ''}")` : ''}? Its tasks and their status are removed with it. This can't be undone.`}
+        confirmLabel="Remove"
+        onConfirm={() => {
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          if (target) void deleteRecord('objectives', target.id).then(reload);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

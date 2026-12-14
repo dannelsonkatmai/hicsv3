@@ -11,6 +11,7 @@ import { exportFormPdf, exportIapPacketPdf } from '../../../lib/pdf';
 import { periodLabel } from '../../../lib/formPrefill';
 import { IAP_FORM_CODES } from '../../../data/hicsForms';
 import { Badge, Button, Card, EmptyState, statusTone } from '../../../components/ui';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { fmtDateTime, titleCase } from '../../../lib/utils';
 import { useResolvedTemplates } from './FormsTab';
 import type { FormInstance, HimtAssignment, Iap, IapForm } from '../../../types/domain';
@@ -68,6 +69,8 @@ export function IapTab() {
 
   const [busy, setBusy] = useState(false);
   const [statusError, setStatusError] = useState('');
+  const [confirming, setConfirming] = useState<'approve' | 'assemble' | 'detach' | null>(null);
+  const [detachLink, setDetachLink] = useState<IapForm | null>(null);
 
   const currentIap = useMemo(
     () => iaps.find((i) => i.operational_period_id === currentPeriod?.id) ?? iaps.find((i) => i.status !== 'archived') ?? null,
@@ -161,6 +164,16 @@ export function IapTab() {
 
   const setStatus = async (status: Iap['status']) => {
     if (!currentIap) return;
+    if (status === 'approved') {
+      setConfirming('approve');
+      return;
+    }
+    await applyStatus(status);
+  };
+
+  const applyStatus = async (status: Iap['status']) => {
+    if (!currentIap) return;
+    setConfirming(null);
     setStatusError('');
     if (status === 'approved') {
       const blocker = icApprovalBlocker();
@@ -239,6 +252,12 @@ export function IapTab() {
       );
       return;
     }
+    setConfirming('assemble');
+  };
+
+  const runApproveAndAssemble = async () => {
+    if (!currentIap || !attachedForms.length) return;
+    setConfirming(null);
     setBusy(true);
     try {
       const now = new Date().toISOString();
@@ -303,7 +322,6 @@ export function IapTab() {
                 variant="success"
                 disabled={busy || attachedForms.length === 0}
                 onClick={() => void approveAndAssemble()}
-                title="IC-approve the IAP and generate the PDF packet"
               >
                 <Wand2 size={15} /> {busy ? 'Assembling…' : 'Approve & Assemble (PDF)'}
               </Button>
@@ -416,7 +434,7 @@ export function IapTab() {
                       </button>
                     )}
                     <button
-                      onClick={() => void detachForm(link)}
+                      onClick={() => setDetachLink(link)}
                       className="rounded p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-300"
                       title="Remove from packet"
                       type="button"
@@ -466,6 +484,38 @@ export function IapTab() {
           </div>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={confirming === 'approve'}
+        title="IC Approve the IAP"
+        message={`Approve this IAP as Incident Commander with ${attachedForms.length} attached form${attachedForms.length === 1 ? '' : 's'}? The packet is locked against edits until reopened.`}
+        confirmLabel="IC Approve"
+        variant="success"
+        onConfirm={() => void applyStatus('approved')}
+        onCancel={() => setConfirming(null)}
+      />
+      <ConfirmDialog
+        open={confirming === 'assemble'}
+        title="Approve & Assemble"
+        message={`IC-approve the IAP and generate the PDF packet with ${attachedForms.length} attached form${attachedForms.length === 1 ? '' : 's'}?`}
+        confirmLabel="Approve & Assemble"
+        variant="success"
+        busy={busy}
+        onConfirm={() => void runApproveAndAssemble()}
+        onCancel={() => setConfirming(null)}
+      />
+      <ConfirmDialog
+        open={detachLink !== null}
+        title="Remove from packet"
+        message="Remove this form from the IAP packet? If the IAP was approved, it reverts to in-review and must be re-approved."
+        confirmLabel="Remove"
+        onConfirm={() => {
+          const link = detachLink;
+          setDetachLink(null);
+          if (link) void detachForm(link);
+        }}
+        onCancel={() => setDetachLink(null)}
+      />
     </div>
   );
 }

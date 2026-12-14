@@ -6,6 +6,7 @@ import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, StatCard, Tabs, statusTone } from '../../../components/ui';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { fmtDateTime, fmtMoney, sumBy, titleCase, todayLocal } from '../../../lib/utils';
 import type { LaborPoolEntry, TemporaryPersonnel, TimeEntry } from '../../../types/domain';
 
@@ -44,6 +45,7 @@ function PoolPanel() {
   const [draft, setDraft] = useState<Partial<LaborPoolEntry>>({ status: 'available' });
   const [dupeWarning, setDupeWarning] = useState<string | null>(null);
   const [assignTarget, setAssignTarget] = useState<LaborPoolEntry | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<LaborPoolEntry | null>(null);
   const [assignment, setAssignment] = useState('');
   const [assignUnit, setAssignUnit] = useState('');
 
@@ -94,11 +96,13 @@ function PoolPanel() {
   };
 
   const release = async (entry: LaborPoolEntry) => {
+    if (!releaseTarget) return;
     await saveRecord('labor_pool_entries', {
-      ...entry,
+      ...releaseTarget,
       status: 'released',
       released_at: new Date().toISOString()
     } as unknown as Record<string, unknown>);
+    setReleaseTarget(null);
     await reload();
   };
 
@@ -147,7 +151,7 @@ function PoolPanel() {
                       <Button size="sm" variant="ghost" onClick={() => void backToPool(entry)}>Return to Pool</Button>
                     )}
                     {entry.status !== 'released' && (
-                      <Button size="sm" variant="ghost" onClick={() => void release(entry)}>Release</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setReleaseTarget(entry)}>Release</Button>
                     )}
                   </div>
                 </td>
@@ -196,6 +200,16 @@ function PoolPanel() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={releaseTarget !== null}
+        title="Release from labor pool"
+        message={`Release ${releaseTarget?.person_name ?? ''} from this labor pool? They will no longer show as available or assigned.`}
+        confirmLabel="Release"
+        variant="primary"
+        onConfirm={() => void release(releaseTarget!)}
+        onCancel={() => setReleaseTarget(null)}
+      />
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
-import { Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Plus, Save, Search, Trash2, Upload } from 'lucide-react';
 import { useRecords } from '../hooks/useRecords';
 import { saveRecords, deleteRecords } from '../lib/repo';
 import { DEFAULTS_CATEGORIES, getDefaultsCategory } from '../data/formDefaultsCatalog';
-import { Button, Card, EmptyState, PageHeader, Spinner, Tabs } from '../components/ui';
+import { Button, Card, EmptyState, Input, PageHeader, Select, Spinner, Tabs } from '../components/ui';
 import { ImportDefaultsModal } from '../components/ImportDefaultsModal';
 import { cn } from '../lib/utils';
 import { format } from 'date-fns';
@@ -60,6 +60,29 @@ export function DefaultsPage() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState('sort_order');
+
+  const sortOptions = [
+    { key: 'sort_order', label: 'Manual order' },
+    ...category.columns.filter((c) => c.type === 'text' || c.type === 'select').map((c) => ({ key: c.key, label: `By ${c.label}` }))
+  ];
+
+  const displayRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let list = drafts.map((row, index) => ({ row, index }));
+    if (q) {
+      list = list.filter(({ row }) =>
+        Object.values(row.data).some((v) => String(v ?? '').toLowerCase().includes(q))
+      );
+    }
+    if (sortKey !== 'sort_order') {
+      list = [...list].sort((a, b) =>
+        String(a.row.data[sortKey] ?? '').localeCompare(String(b.row.data[sortKey] ?? ''), undefined, { sensitivity: 'base' })
+      );
+    }
+    return list;
+  }, [drafts, search, sortKey, category]);
 
   const cellErrors = useMemo(() => {
     const errors: Record<string, string> = {};
@@ -173,6 +196,24 @@ export function DefaultsPage() {
       />
 
       <Card title={category.label} subtitle={category.description}>
+        {drafts.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`Search ${category.label.toLowerCase()}…`}
+                className="pl-9"
+              />
+            </div>
+            <Select value={sortKey} onChange={(e) => setSortKey(e.target.value)} className="w-auto min-w-[160px]">
+              {sortOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>{opt.label}</option>
+              ))}
+            </Select>
+          </div>
+        )}
         {Object.keys(cellErrors).length > 0 && (
           <div className="rounded-lg border border-red-800 bg-red-950/60 px-4 py-3 text-sm text-red-300">
             Fix {Object.keys(cellErrors).length} invalid {Object.keys(cellErrors).length === 1 ? 'entry' : 'entries'}
@@ -207,17 +248,17 @@ export function DefaultsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/60">
-                {drafts.map((row, rowIndex) => (
-                  <tr key={row.id ?? `new-${rowIndex}`}>
+                {displayRows.map(({ row, index }) => (
+                  <tr key={row.id ?? `new-${index}`}>
                     {category.columns.map((col) => {
-                      const error = cellErrors[`${rowIndex}:${col.key}`];
+                      const error = cellErrors[`${index}:${col.key}`];
                       return (
                         <td key={col.key} className="px-1 py-1 align-top">
                           <DefaultsCell
                             col={col}
                             value={row.data[col.key]}
                             invalid={Boolean(error)}
-                            onChange={(v) => updateCell(rowIndex, col.key, v)}
+                            onChange={(v) => updateCell(index, col.key, v)}
                           />
                           {error && <p className="mt-0.5 text-xs text-red-400">{error}</p>}
                         </td>
@@ -225,7 +266,7 @@ export function DefaultsPage() {
                     })}
                     <td className="px-1 py-1 text-center">
                       <button
-                        onClick={() => removeRow(rowIndex)}
+                        onClick={() => removeRow(index)}
                         className="rounded p-1.5 text-slate-500 hover:bg-red-900/40 hover:text-red-300"
                         aria-label="Remove row"
                         type="button"
@@ -235,6 +276,13 @@ export function DefaultsPage() {
                     </td>
                   </tr>
                 ))}
+                {displayRows.length === 0 && drafts.length > 0 && (
+                  <tr>
+                    <td colSpan={category.columns.length + 1} className="px-3 py-4 text-center text-xs text-slate-500">
+                      No rows match “{search}”.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
             <div className="border-t border-slate-700 p-2">
