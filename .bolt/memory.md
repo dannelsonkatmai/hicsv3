@@ -2,7 +2,7 @@
 
 ## Product intent & audience
 
-- Vite + React incident-management web app implementing ICS/HICS forms (HICS 202, 203, 213, resource requests, cost analysis) backed by Supabase (auth + data).
+- Vite + React incident-management web app implementing ICS/HICS forms (HICS 202, 203, 213, 214 activity log, resource requests, cost analysis) backed by Supabase (auth + data).
 - Offline-capable PWA: app assets cached for offline use; interacts with network-dependent flows like login.
 - Audience includes U.S. users across time zones; local-vs-UTC time correctness matters, especially evening use.
 - Workspace has Overview and JAS/IRG tabs; both display a shared Job Action Sheet checklist per position (e.g., `jas:IC`), persisted as `jas_progress` rows.
@@ -56,6 +56,4 @@
 - Plan documents: next-review earlier than effective is hard-blocked in both editors; two legacy rows still have the problem, left for the user.
 - Exercise → AAR: AAR created on first scheduling, never a second on edits; first edit/save converts it to a normal draft.
 - HIMT position-assignment dialog offers Form Defaults contacts (59-list) as a picker alongside the personnel directory and manual entry; choosing a contact auto-fills name/phone (editable before assigning). Contacts link by name only when picked from defaults; the personnel picker remains the way to link to a stored directory record.
-- HICS 213 recipient picker reads HIMT assignments for the current incident, filtered to active (non-released) entries, reusing the workspace's incident context; manual typing remains available.
-
-## Open que…
+- HICS 213 recipient picker reads HIMT assignments for the current incident, filtered to active (non-released) entries, reusing the workspace's incident context; manual typing remains avail…
