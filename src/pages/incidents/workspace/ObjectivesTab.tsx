@@ -4,13 +4,16 @@ import { useIncident } from './IncidentContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord, deleteRecord } from '../../../lib/repo';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Textarea, statusTone } from '../../../components/ui';
-import { titleCase } from '../../../lib/utils';
-import type { IncidentTask, Objective } from '../../../types/domain';
+import { fmtDateTime, localDateTimeToISO, titleCase } from '../../../lib/utils';
+import type { HimtAssignment, IncidentTask, Objective } from '../../../types/domain';
 
 const SECTIONS = ['Command', 'Operations', 'Planning', 'Logistics', 'Finance/Admin'];
 
 export function ObjectivesTab() {
   const { incident, currentPeriod } = useIncident();
+  const { rows: assignments } = useRecords<HimtAssignment>('himt_assignments', {
+    match: { incident_id: incident.id }
+  });
   const { rows: objectives, reload } = useRecords<Objective>('objectives', {
     match: { incident_id: incident.id },
     orderBy: 'priority',
@@ -30,6 +33,11 @@ export function ObjectivesTab() {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskError, setTaskError] = useState('');
   const [taskSection, setTaskSection] = useState('Operations');
+  const [taskPosition, setTaskPosition] = useState('');
+  const [taskDue, setTaskDue] = useState('');
+  const [taskDueError, setTaskDueError] = useState('');
+
+  const activeAssignees = assignments.filter((a) => !a.released_at);
 
   const addObjective = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,15 +75,26 @@ export function ObjectivesTab() {
       setTaskError('Please enter the task text — it can’t be blank.');
       return;
     }
+    const dueISO = localDateTimeToISO(taskDue);
+    if (taskDue && !dueISO) {
+      setTaskDueError('Please enter a valid due date and time.');
+      return;
+    }
+    const assignee = activeAssignees.find((a) => a.position_code === taskPosition);
     await saveRecord('incident_tasks', {
       incident_id: incident.id,
       objective_id: showTask,
       title,
       assigned_section: taskSection,
+      assigned_position: assignee?.position_title ?? taskPosition,
+      detail: assignee ? `Assigned to ${assignee.assignee_name}` : '',
+      due_at: dueISO,
       status: 'open'
     });
     setTaskTitle('');
     setTaskError('');
+    setTaskDue('');
+    setTaskDueError('');
     setShowTask(null);
     await reloadTasks();
   };
@@ -119,7 +138,7 @@ export function ObjectivesTab() {
                     <button onClick={() => void cycleStatus(objective)} title="Click to advance status">
                       <Badge tone={statusTone(objective.status)}>{titleCase(objective.status)}</Badge>
                     </button>
-                    <Button size="sm" variant="ghost" onClick={() => { setShowTask(objective.id); setTaskSection(objective.owner_section || 'Operations'); }}>
+                    <Button size="sm" variant="ghost" onClick={() => { setShowTask(objective.id); setTaskSection(objective.owner_section || 'Operations'); setTaskPosition(''); setTaskDue(''); setTaskDueError(''); }}>
                       <Plus size={14} /> Task
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => void deleteRecord('objectives', objective.id).then(reload)}>
@@ -129,17 +148,29 @@ export function ObjectivesTab() {
                 </div>
                 {objectiveTasks.length > 0 && (
                   <ul className="mt-3 space-y-1.5 border-t border-slate-700/60 pt-3">
-                    {objectiveTasks.map((task) => (
-                      <li key={task.id} className="flex items-center justify-between rounded bg-slate-800 px-3 py-2 text-sm">
-                        <span className="text-slate-200">{task.title}</span>
+                    {objectiveTasks.map((task) => {
+                      const overdue = task.due_at && task.status !== 'done' && new Date(task.due_at).getTime() < Date.now();
+                      return (
+                      <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2 text-sm">
+                        <span className="text-slate-200">
+                          {task.title}
+                          {task.assigned_position && <span className="ml-2 text-xs text-slate-400">{task.assigned_position}</span>}
+                          {task.detail && <span className="ml-1 text-xs text-slate-500">· {task.detail}</span>}
+                        </span>
                         <div className="flex items-center gap-2">
+                          {task.due_at && (
+                            <span className={overdue ? 'text-xs font-medium text-amber-400' : 'text-xs text-slate-500'} title={overdue ? 'Past due' : 'Due'}>
+                              {overdue ? 'Overdue · ' : 'Due '}{fmtDateTime(task.due_at)}
+                            </span>
+                          )}
                           <span className="text-xs text-slate-500">{task.assigned_section}</span>
                           <button onClick={() => void cycleTask(task)} title="Click to advance status">
                             <Badge tone={statusTone(task.status)}>{titleCase(task.status)}</Badge>
                           </button>
                         </div>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 )}
               </Card>
@@ -177,6 +208,18 @@ export function ObjectivesTab() {
               {SECTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
             </Select>
           </Field>
+          <Field label="Assignee (position)">
+            <Select value={taskPosition} onChange={(e) => setTaskPosition(e.target.value)}>
+              <option value="">— No specific position —</option>
+              {activeAssignees.map((a) => (
+                <option key={a.id} value={a.position_code}>{a.position_title || titleCase(a.position_code)} — {a.assignee_name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Due (date & time)">
+            <Input type="datetime-local" value={taskDue} onChange={(e) => { setTaskDue(e.target.value); setTaskDueError(''); }} />
+          </Field>
+          {taskDueError && <p className="text-sm text-rose-400">{taskDueError}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setShowTask(null)}>Cancel</Button>
             <Button type="submit">Add Task</Button>

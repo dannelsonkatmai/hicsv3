@@ -4,6 +4,7 @@ import { GraduationCap } from 'lucide-react';
 import { getRecord, listRecords } from '../../../lib/repo';
 import { cn, fmtDateTime, titleCase } from '../../../lib/utils';
 import { Badge, Spinner, statusTone } from '../../../components/ui';
+import { isLongRunning } from '../IncidentsPage';
 import type { Incident, OperationalPeriod } from '../../../types/domain';
 import { IncidentContext } from './IncidentContext';
 import { OverviewTab } from './OverviewTab';
@@ -73,6 +74,12 @@ export function IncidentWorkspace() {
         {incident.is_training && (
           <div className="mb-4 flex items-center gap-2 rounded-lg border border-purple-800 bg-purple-950/50 px-4 py-2 text-sm text-purple-200">
             <GraduationCap size={16} /> Training mode — this {incident.incident_type} is separated from real operations data.
+          </div>
+        )}
+        {isLongRunning(incident) && (
+          <div className="mb-4 rounded-lg border border-amber-700 bg-amber-950/40 px-4 py-2 text-sm text-amber-200">
+            This incident has been active for more than 24 hours (since {fmtDateTime(incident.started_at)}). Review whether
+demobilization should begin — you can change status from the Demobilization tab.
           </div>
         )}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

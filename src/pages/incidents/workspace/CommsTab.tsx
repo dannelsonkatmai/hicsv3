@@ -5,7 +5,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord } from '../../../lib/repo';
 import { Badge, Button, Card, DataTable, EmptyState, Field, Input, Modal, Select, Tabs, Textarea, statusTone } from '../../../components/ui';
-import { fmtDateTime, titleCase } from '../../../lib/utils';
+import { fmtDateTime, localDateTimeToISO, titleCase } from '../../../lib/utils';
 import type { ActivityLogEntry, IncidentMessage } from '../../../types/domain';
 
 // HICS 213 incident messaging + HICS 214 operational/activity log.
@@ -168,14 +168,29 @@ function ActivityLogPanel() {
   });
   const [showNew, setShowNew] = useState(false);
   const [draft, setDraft] = useState<Partial<ActivityLogEntry>>({ section: 'Command' });
+  const [timeInput, setTimeInput] = useState('');
+  const [timeError, setTimeError] = useState('');
+
+  const openNew = () => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    setTimeInput(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`);
+    setTimeError('');
+    setShowNew(true);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const loggedISO = localDateTimeToISO(timeInput);
+    if (!loggedISO) {
+      setTimeError('Please enter a valid date and time for this entry.');
+      return;
+    }
     await saveRecord('activity_log_entries', {
       ...draft,
       incident_id: incident.id,
       operational_period_id: currentPeriod?.id ?? null,
-      logged_at: new Date().toISOString(),
+      logged_at: loggedISO,
       logged_by_name: profile?.full_name ?? '',
       created_by: profile?.id ?? null
     } as Record<string, unknown>);
@@ -187,7 +202,7 @@ function ActivityLogPanel() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setShowNew(true)}><Plus size={16} /> Log Entry</Button>
+        <Button onClick={openNew}><Plus size={16} /> Log Entry</Button>
       </div>
       {entries.length === 0 ? (
         <EmptyState title="Activity log is empty" hint="The HICS 214 log is the chronological record of notable activities per section/position." />
@@ -219,6 +234,10 @@ function ActivityLogPanel() {
           <Field label="Notable Activity" required>
             <Textarea value={draft.entry ?? ''} onChange={(e) => setDraft((d) => ({ ...d, entry: e.target.value }))} required />
           </Field>
+          <Field label="Entry Time" hint="Recorded time for this entry — defaults to now; correct it if you're logging after the fact.">
+            <Input type="datetime-local" value={timeInput} onChange={(e) => { setTimeInput(e.target.value); setTimeError(''); }} required />
+          </Field>
+          {timeError && <p className="text-sm text-rose-400">{timeError}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setShowNew(false)}>Cancel</Button>
             <Button type="submit">Add to Log</Button>

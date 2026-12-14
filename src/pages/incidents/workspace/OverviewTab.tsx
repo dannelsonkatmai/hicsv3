@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ClipboardList, Save } from 'lucide-react';
 import { useIncident } from './IncidentContext';
+import { IncidentControls } from './IncidentControls';
 import { useJasProgress } from './useJasProgress';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useRecords } from '../../../hooks/useRecords';
@@ -70,6 +71,10 @@ export function OverviewTab() {
 
   return (
     <div>
+      <div className="mb-6">
+        <IncidentControls />
+      </div>
+
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="HIMT Positions Filled" value={activeAssignments.length} tone="blue" />
         <StatCard label="Open Objectives" value={openObjectives.length} tone={openObjectives.length ? 'yellow' : 'green'} />

@@ -7,6 +7,14 @@ import { Badge, Button, DataTable, EmptyState, PageHeader, Tabs, statusTone } fr
 import { fmtDateTime, titleCase } from '../../lib/utils';
 import type { Incident } from '../../types/domain';
 
+/** Incidents running longer than 24h stay active — flag them for demobilization review. */
+export function isLongRunning(incident: Pick<Incident, 'status' | 'started_at'>, now = Date.now()): boolean {
+  return (
+    (incident.status === 'active' || incident.status === 'demobilizing') &&
+    now - new Date(incident.started_at).getTime() > 24 * 3_600_000
+  );
+}
+
 export function IncidentsPage() {
   const { can } = useAuth();
   const [filter, setFilter] = useState('active');
@@ -61,6 +69,11 @@ export function IncidentsPage() {
                   <span className="font-medium">{incident.name}</span>
                   {incident.is_training && (
                     <span title="Training mode"><GraduationCap size={14} className="text-purple-400" /></span>
+                  )}
+                  {isLongRunning(incident) && (
+                    <span title="Active more than 24 hours — review demobilization">
+                      <Badge tone="yellow">Long-running</Badge>
+                    </span>
                   )}
                 </div>
                 {incident.incident_number && <p className="text-xs text-slate-500">#{incident.incident_number}</p>}

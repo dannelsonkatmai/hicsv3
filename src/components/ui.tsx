@@ -57,7 +57,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   );
 }
 
-export function Field({ label, required, children, span }: { label: string; required?: boolean; children: ReactNode; span?: 1 | 2 | 3 }) {
+export function Field({ label, required, children, span, hint }: { label: string; required?: boolean; children: ReactNode; span?: 1 | 2 | 3; hint?: string }) {
   const spanClass = span === 3 ? 'md:col-span-3' : span === 2 ? 'md:col-span-2' : '';
   return (
     <label className={cn('block', spanClass)}>
@@ -66,6 +66,7 @@ export function Field({ label, required, children, span }: { label: string; requ
         {required && <span className="ml-1 text-red-400">*</span>}
       </span>
       {children}
+      {hint && <span className="mt-1 block text-xs font-normal normal-case tracking-normal text-slate-500">{hint}</span>}
     </label>
   );
 }
