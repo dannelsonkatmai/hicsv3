@@ -6,11 +6,13 @@ import { saveRecord } from '../../lib/repo';
 import { exportTablePdf } from '../../lib/pdf';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Select, StatCard, Tabs, Textarea, statusTone } from '../../components/ui';
 import { fmtDate, titleCase, todayLocal } from '../../lib/utils';
-import type { ComplianceEvidence, ComplianceRequirement, ComplianceStatus, Exercise } from '../../types/domain';
+import type { ComplianceEvidence, ComplianceRequirement, ComplianceStatus, Exercise, HvaEntry } from '../../types/domain';
 
 // Compliance dashboard against the pre-loaded, element-level CMS EP Rule and
 // Joint Commission EM starter library (seeded in migrations, versioned).
 // Evidence attaches per element; the binder exports survey-ready.
+// Completed CMS-qualifying exercises and the HVA auto-link as evidence so
+// EP-a-1 / EP-d-2 / EP-d-3 never read "Not Assessed" while the work is done.
 
 const STATUS_OPTIONS: Array<ComplianceStatus['status']> = ['not_assessed', 'met', 'partially_met', 'not_met', 'not_applicable'];
 
@@ -20,6 +22,7 @@ export function CompliancePage() {
   const { rows: statuses, reload: reloadStatuses } = useRecords<ComplianceStatus>('compliance_statuses', {});
   const { rows: evidence, reload: reloadEvidence } = useRecords<ComplianceEvidence>('compliance_evidence', {});
   const { rows: exercises } = useRecords<Exercise>('exercises', { orderBy: 'title' });
+  const { rows: hvaEntries } = useRecords<HvaEntry>('hva_entries', {});
 
   const [framework, setFramework] = useState('cms');
   const [evidenceFor, setEvidenceFor] = useState<ComplianceRequirement | null>(null);
@@ -28,7 +31,82 @@ export function CompliancePage() {
   const statusFor = (requirementId: string) => statuses.find((s) => s.requirement_id === requirementId);
   const evidenceCount = (requirementId: string) => evidence.filter((e) => e.requirement_id === requirementId).length;
 
-  const filtered = requirements.filter((r) => r.framework === framework);
+  const frameworkRequirements = useMemo(
+    () => requirements.filter((r) => r.framework === framework),
+    [requirements, framework]
+  );
+
+  // Completed exercises that count toward CMS qualify as EP-d-2 (full-scale,
+  // community-based preferred) and EP-d-3 (second annual exercise) evidence.
+  const cmsExercises = useMemo(
+    () => exercises.filter((ex) => ex.status === 'completed' && ex.counts_toward_cms),
+    [exercises]
+  );
+  const hvaEvidence = useMemo(
+    () => hvaEntries.filter((h) => h.assessment_year > 0),
+    [hvaEntries]
+  );
+
+  const autoEvidence = useMemo(() => {
+    const map = new Map<string, Array<{ title: string; description: string; evidence_type: ComplianceEvidence['evidence_type']; exercise_id: string | null; evidence_date: string | null }>>();
+    const push = (elementCode: string, item: { title: string; description: string; evidence_type: ComplianceEvidence['evidence_type']; exercise_id: string | null; evidence_date: string | null }) => {
+      map.set(elementCode, [...(map.get(elementCode) ?? []), item]);
+    };
+
+    const exerciseLabel = (ex: Exercise) =>
+      ex.exercise_type === 'real_event' ? 'real event' : titleCase(ex.exercise_type);
+
+    if (framework === 'cms') {
+      const fullScale = cmsExercises.filter((ex) => ex.exercise_type === 'full_scale' || (ex.exercise_type === 'functional' && !ex.is_community_based));
+      const others = cmsExercises.filter((ex) => !fullScale.includes(ex));
+      fullScale.forEach((ex, i) => {
+        if (i === 0) {
+          push('EP-d-2', {
+            title: ex.title,
+            description: `Completed ${exerciseLabel(ex)}${ex.is_community_based ? ' (community-based)' : ''}${ex.completed_at ? ` on ${fmtDate(ex.completed_at)}` : ''}. Auto-linked from Exercises & Drills.`,
+            evidence_type: 'exercise',
+            exercise_id: ex.id,
+            evidence_date: ex.completed_at ? ex.completed_at.slice(0, 10) : null
+          });
+        } else if (i === 1) {
+          push('EP-d-3', {
+            title: ex.title,
+            description: `Second annual exercise — completed ${exerciseLabel(ex)}${ex.completed_at ? ` on ${fmtDate(ex.completed_at)}` : ''}. Auto-linked from Exercises & Drills.`,
+            evidence_type: 'exercise',
+            exercise_id: ex.id,
+            evidence_date: ex.completed_at ? ex.completed_at.slice(0, 10) : null
+          });
+        }
+      });
+      others.forEach((ex) => {
+        push('EP-d-3', {
+          title: ex.title,
+          description: `Exercise of choice — completed ${exerciseLabel(ex)}${ex.completed_at ? ` on ${fmtDate(ex.completed_at)}` : ''}. Auto-linked from Exercises & Drills.`,
+          evidence_type: 'exercise',
+          exercise_id: ex.id,
+          evidence_date: ex.completed_at ? ex.completed_at.slice(0, 10) : null
+        });
+      });
+
+      if (hvaEvidence.length > 0) {
+        const latestYear = Math.max(...hvaEvidence.map((h) => h.assessment_year));
+        push('EP-a-1', {
+          title: `Hazard Vulnerability Analysis (${latestYear})`,
+          description: `${hvaEvidence.filter((h) => h.assessment_year === latestYear).length} hazards assessed in the ${latestYear} HVA. Auto-linked from the Risk Assessment (HVA) page.`,
+          evidence_type: 'document',
+          exercise_id: null,
+          evidence_date: null
+        });
+      }
+    }
+    return map;
+  }, [framework, cmsExercises, hvaEvidence]);
+
+  const linkedAutoFor = (req: ComplianceRequirement) =>
+    req.framework === 'cms' ? autoEvidence.get(req.element_code) ?? [] : [];
+  const linkedAutoCount = (req: ComplianceRequirement) => linkedAutoFor(req).length;
+
+  const filtered = frameworkRequirements;
   const grouped = useMemo(() => {
     const map = new Map<string, ComplianceRequirement[]>();
     for (const req of filtered) {
@@ -83,13 +161,16 @@ export function CompliancePage() {
       ],
       filtered.map((req) => {
         const status = statusFor(req.id);
-        const items = evidence.filter((e) => e.requirement_id === req.id);
+        const items = [
+          ...evidence.filter((e) => e.requirement_id === req.id).map((e) => `${e.title} (${e.evidence_type}, ${e.evidence_date ?? ''})`),
+          ...linkedAutoFor(req).map((e) => `${e.title} (${e.evidence_type}${e.evidence_date ? `, ${e.evidence_date}` : ''}, auto-linked)`)
+        ];
         return {
           reference_code: req.reference_code,
           element_code: req.element_code,
           title: req.title,
-          status: titleCase(status?.status ?? 'not_assessed'),
-          evidence: items.map((e) => `${e.title} (${e.evidence_type}, ${e.evidence_date ?? ''})`).join('; ') || '—',
+          status: titleCase(status?.status ?? (linkedAutoCount(req) ? 'met' : 'not_assessed')),
+          evidence: items.join('; ') || '—',
           last_reviewed: status?.last_reviewed ?? '—'
         };
       }),
@@ -149,13 +230,18 @@ export function CompliancePage() {
                           {req.title}
                         </p>
                         <p className="mt-1 text-xs text-slate-400">{req.description}</p>
+                        {linkedAutoCount(req) > 0 && (
+                          <p className="mt-1 text-xs text-emerald-400/80">
+                            Auto-linked: {linkedAutoFor(req).map((e) => e.title).join('; ')}
+                          </p>
+                        )}
                         {status?.last_reviewed && (
                           <p className="mt-1 text-[10px] text-slate-500">Last reviewed {fmtDate(status.last_reviewed)}</p>
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <button onClick={() => setEvidenceFor(req)} className="flex items-center gap-1 rounded-lg border border-slate-600 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-700">
-                          <Paperclip size={13} /> {evCount} evidence
+                          <Paperclip size={13} /> {evCount + linkedAutoCount(req)} evidence
                         </button>
                         <Select
                           className="!min-h-0 !w-auto !py-1.5 text-xs"
@@ -164,7 +250,9 @@ export function CompliancePage() {
                         >
                           {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
                         </Select>
-                        <Badge tone={statusTone(status?.status ?? 'pending')}>{titleCase(status?.status ?? 'not_assessed')}</Badge>
+                        <Badge tone={statusTone(status?.status ?? (linkedAutoCount(req) ? 'met' : 'pending'))}>
+                          {titleCase(status?.status ?? (linkedAutoCount(req) ? 'met' : 'not_assessed'))}
+                        </Badge>
                       </div>
                     </div>
                   );
@@ -177,6 +265,15 @@ export function CompliancePage() {
 
       <Modal open={Boolean(evidenceFor)} onClose={() => setEvidenceFor(null)} title={`Evidence — ${evidenceFor?.element_code ?? ''}`}>
         <div className="mb-4 space-y-2">
+          {evidenceFor && linkedAutoFor(evidenceFor).map((item, idx) => (
+            <div key={`auto-${idx}`} className="rounded-lg border border-emerald-700/50 bg-emerald-900/20 p-3 text-sm">
+              <p className="font-medium text-slate-100">
+                {item.title} <span className="ml-1 text-[10px] font-normal uppercase tracking-wide text-emerald-400">Auto-linked</span>
+              </p>
+              <p className="text-xs text-slate-400">{titleCase(item.evidence_type)}{item.evidence_date ? ` · ${fmtDate(item.evidence_date)}` : ''}</p>
+              {item.description && <p className="mt-1 text-xs text-slate-400">{item.description}</p>}
+            </div>
+          ))}
           {evidence.filter((e) => e.requirement_id === evidenceFor?.id).map((item) => (
             <div key={item.id} className="rounded-lg border border-slate-700 bg-slate-800 p-3 text-sm">
               <p className="font-medium text-slate-100">{item.title}</p>
