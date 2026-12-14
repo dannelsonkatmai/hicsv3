@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const prof = await getRecord<Profile>('profiles', userId);
     setProfile(prof);
     setRepoTenantId(prof?.tenant_id ?? null);
-    setAuditActor(userId, email);
+    setAuditActor(userId, email, prof?.full_name ?? '');
     if (prof?.tenant_id) {
       const [org, overrides] = await Promise.all([
         getRecord<Organization>('organizations', prof.tenant_id),

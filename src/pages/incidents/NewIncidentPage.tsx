@@ -4,6 +4,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useRecords } from '../../hooks/useRecords';
 import { saveRecord } from '../../lib/repo';
 import { logAudit } from '../../lib/audit';
+import { incidentEvent } from '../../lib/activityLog';
+import { titleCase } from '../../lib/utils';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from '../../components/ui';
 import type { Facility, Incident, IrgTemplate, OperationalPeriod } from '../../types/domain';
 
@@ -50,7 +52,7 @@ export function NewIncidentPage() {
       });
 
       const now = new Date();
-      await saveRecord<Partial<OperationalPeriod> & Record<string, unknown>>('operational_periods', {
+      const period = await saveRecord<Partial<OperationalPeriod> & Record<string, unknown>>('operational_periods', {
         incident_id: incident.id,
         period_number: 1,
         starts_at: now.toISOString(),
@@ -63,6 +65,11 @@ export function NewIncidentPage() {
         incident_type: incidentType,
         activation_level: activationLevel
       });
+      incidentEvent(
+        String(incident.id),
+        period?.id ?? null,
+        `Incident "${name}" activated (${titleCase(incidentType)}, ${titleCase(activationLevel)} activation).`
+      );
 
       navigate(`/incidents/${incident.id}`);
     } finally {

@@ -6,6 +6,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord, deleteRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
+import { logActivity, formatApprovalEntry } from '../../../lib/activityLog';
 import { exportFormPdf, exportIapPacketPdf } from '../../../lib/pdf';
 import { periodLabel } from '../../../lib/formPrefill';
 import { IAP_FORM_CODES } from '../../../data/hicsForms';
@@ -184,6 +185,17 @@ export function IapTab() {
       published_at: status === 'published' ? new Date().toISOString() : currentIap.published_at
     } as unknown as Record<string, unknown>);
     logAudit(`iap.${status}`, 'iap', currentIap.id, { incident_id: incident.id });
+    if (status === 'approved') {
+      logActivity(
+        incident.id,
+        currentPeriod?.id ?? null,
+        'Command',
+        'Incident Commander',
+        `IAP IC-approved by ${profile?.full_name ?? ''} (${attachedForms.length} attached form${attachedForms.length === 1 ? '' : 's'}).`
+      );
+    } else if (status === 'published') {
+      logActivity(incident.id, currentPeriod?.id ?? null, 'Command', 'Incident Commander', 'IAP published and distributed.');
+    }
     await reloadIaps();
   };
 
@@ -242,6 +254,13 @@ export function IapTab() {
         };
         await saveRecord('iaps', iap as unknown as Record<string, unknown>);
         logAudit('iap.approved', 'iap', iap.id, { incident_id: incident.id, via: 'auto_assemble' });
+        logActivity(
+          incident.id,
+          currentPeriod?.id ?? null,
+          'Command',
+          'Incident Commander',
+          `IAP IC-approved via Approve & Assemble by ${profile?.full_name ?? ''}; PDF packet generated (${attachedForms.length} forms).`
+        );
       }
 
       generatePacket(iap);

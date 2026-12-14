@@ -5,6 +5,7 @@ import { useIncident } from './IncidentContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getRecord, saveRecord, insertRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
+import { logActivity, formatApprovalEntry } from '../../../lib/activityLog';
 import { findPhiIssues } from '../../../lib/noPhi';
 import { exportFormPdf } from '../../../lib/pdf';
 import { periodLabel } from '../../../lib/formPrefill';
@@ -113,6 +114,15 @@ export function FormFillPage() {
         template: instance.template_code,
         version: nextVersion
       });
+      if (statusOverride === 'approved') {
+        logActivity(
+          incident.id,
+          currentPeriod?.id ?? null,
+          'Command',
+          '',
+          formatApprovalEntry(template.code, template.title, profile?.full_name ?? '')
+        );
+      }
       setInstance(updated as unknown as FormInstance);
       setData(stampedData);
       setDirty(false);

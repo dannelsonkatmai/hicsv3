@@ -5,10 +5,14 @@ import { insertRecord } from './repo';
 // captured at a disconnected command post still land once connectivity
 // returns.
 
-let actor: { id: string | null; email: string } = { id: null, email: '' };
+let actor: { id: string | null; email: string; name: string } = { id: null, email: '', name: '' };
 
-export function setAuditActor(id: string | null, email: string) {
-  actor = { id, email };
+export function setAuditActor(id: string | null, email: string, name = '') {
+  actor = { id, email, name };
+}
+
+export function auditActor(): { id: string | null; email: string; name: string } {
+  return actor;
 }
 
 export function logAudit(

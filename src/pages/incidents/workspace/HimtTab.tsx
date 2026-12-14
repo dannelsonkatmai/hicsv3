@@ -4,6 +4,7 @@ import { useIncident } from './IncidentContext';
 import { useRecords } from '../../../hooks/useRecords';
 import { saveRecord } from '../../../lib/repo';
 import { logAudit } from '../../../lib/audit';
+import { logActivity, formatAssignmentEntry, formatReleaseEntry } from '../../../lib/activityLog';
 import { STANDARD_HIMT_POSITIONS, SECTION_LABELS, SECTION_ORDER } from '../../../data/himtPositions';
 import { Button, Card, Field, Input, Modal, Select } from '../../../components/ui';
 import { cn } from '../../../lib/utils';
@@ -15,7 +16,7 @@ import type { HicsSection } from '../../../types/domain';
 // offline before first sync).
 
 export function HimtTab() {
-  const { incident } = useIncident();
+  const { incident, currentPeriod } = useIncident();
   const { rows: catalogRows } = useRecords<HimtPosition>('himt_positions', { orderBy: 'sort_order' });
   const { rows: assignments, reload } = useRecords<HimtAssignment>('himt_assignments', {
     match: { incident_id: incident.id }
@@ -87,6 +88,13 @@ export function HimtTab() {
       position: assigning.title,
       assignee: person?.full_name ?? assigneeName
     });
+    logActivity(
+      incident.id,
+      currentPeriod?.id ?? null,
+      SECTION_LABELS[assigning.section] || 'Command',
+      assigning.title,
+      formatAssignmentEntry(assigning.title, person?.full_name ?? assigneeName)
+    );
     setAssigning(null);
     await reload();
   };
@@ -97,6 +105,13 @@ export function HimtTab() {
       released_at: new Date().toISOString()
     } as unknown as Record<string, unknown>);
     logAudit('himt.released', 'himt_assignment', assignment.id, { position: assignment.position_title });
+    logActivity(
+      incident.id,
+      currentPeriod?.id ?? null,
+      SECTION_LABELS[assignment.section as HicsSection] || 'Command',
+      assignment.position_title,
+      formatReleaseEntry(assignment.position_title, assignment.assignee_name)
+    );
     await reload();
   };
 
